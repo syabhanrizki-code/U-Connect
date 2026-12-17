@@ -1,4 +1,4 @@
-package com.uconnect.app.ui.theme
+package com.uconnect.app.core.theme
 
 import androidx.compose.ui.graphics.Color
 
