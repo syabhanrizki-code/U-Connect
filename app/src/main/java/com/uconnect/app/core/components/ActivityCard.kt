@@ -24,7 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
 import com.uconnect.app.core.theme.UConnectSpacing
-import project.uconnectsandbox.core.theme.UConnectTheme
+import com.uconnect.app.core.theme.UConnectTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
