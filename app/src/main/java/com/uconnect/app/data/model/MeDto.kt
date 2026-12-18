@@ -25,10 +25,10 @@ data class MeDto(
 @Serializable
 data class ProfileDto(
     val id: String,
-    val name: String,
-    val faculty: String,
-    val program: String,
-    val cohort: Int,
+    val name: String? = null,
+    val faculty: String? = null,
+    val program: String? = null,
+    val cohort: Int? = null,
 
     @SerialName("photo_path")
     val photoPath: String? = null

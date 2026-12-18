@@ -1,3 +1,4 @@
+
 import java.util.Properties
 
 plugins {
@@ -7,8 +8,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val localProperties = Properties().apply {
-    load(rootProject.file("local.properties").inputStream())
+// Membaca local.properties dengan aman
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties()
+
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use {
+        localProperties.load(it)
+    }
 }
 
 val supabaseUrl = localProperties.getProperty("SUPABASE_URL", "")
@@ -26,13 +33,20 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-	buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-	buildConfigField(
-	    "String",
- 	    "SUPABASE_PUBLISHABLE_KEY",
- 	    "\"$supabasePublishableKey\""
-)
+        testInstrumentationRunner =
+            "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String",
+            "SUPABASE_URL",
+            "\"$supabaseUrl\""
+        )
+
+        buildConfigField(
+            "String",
+            "SUPABASE_PUBLISHABLE_KEY",
+            "\"$supabasePublishableKey\""
+        )
     }
 
     compileOptions {
@@ -62,6 +76,9 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+
+    // Material Icons
+    implementation(libs.androidx.compose.material.icons)
 
     // Android Core & Lifecycle
     implementation(libs.androidx.core.ktx)
@@ -96,5 +113,4 @@ dependencies {
     // Debug
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    implementation("androidx.compose.material:material-icons-extended")
 }
