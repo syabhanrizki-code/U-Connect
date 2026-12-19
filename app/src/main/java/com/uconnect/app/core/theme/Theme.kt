@@ -1,57 +1,52 @@
 package com.uconnect.app.core.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
-
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val UConnectLightColorScheme = lightColorScheme(
+    primary = UConnectPrimary,
+    onPrimary = UConnectOnPrimary,
+    primaryContainer = UConnectPrimaryContainer,
+    onPrimaryContainer = UConnectOnPrimaryContainer,
+    secondary = UConnectSecondary,
+    onSecondary = UConnectOnSecondary,
+    secondaryContainer = UConnectSecondaryContainer,
+    onSecondaryContainer = UConnectOnSecondaryContainer,
+    tertiary = UConnectTertiary,
+    onTertiary = UConnectOnTertiary,
+    tertiaryContainer = UConnectTertiaryContainer,
+    onTertiaryContainer = UConnectOnTertiaryContainer,
+    background = UConnectBackground,
+    onBackground = UConnectOnBackground,
+    surface = UConnectSurface,
+    onSurface = UConnectOnSurface,
+    surfaceVariant = UConnectSurfaceVariant,
+    onSurfaceVariant = UConnectOnSurfaceVariant,
+    surfaceContainerLowest = UConnectSurfaceContainerLowest,
+    surfaceContainerLow = UConnectSurfaceContainerLow,
+    surfaceContainer = UConnectSurfaceContainer,
+    surfaceContainerHigh = UConnectSurfaceContainerHigh,
+    surfaceContainerHighest = UConnectSurfaceContainerHighest,
+    outline = UConnectOutline,
+    outlineVariant = UConnectOutlineVariant,
+    error = UConnectError,
+    onError = UConnectOnError,
+    errorContainer = UConnectErrorContainer,
+    onErrorContainer = UConnectOnErrorContainer,
+    inverseSurface = UConnectInverseSurface,
+    inverseOnSurface = UConnectInverseOnSurface,
+    inversePrimary = UConnectInversePrimary,
+    scrim = UConnectScrim
 )
 
 @Composable
 fun UConnectTheme(
-    darkTheme: Boolean = false,
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
+        colorScheme = UConnectLightColorScheme,
+        typography = UConnectTypography,
+        shapes = UConnectShapes,
         content = content
     )
 }
