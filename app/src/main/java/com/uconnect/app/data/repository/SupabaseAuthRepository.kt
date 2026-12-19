@@ -6,6 +6,7 @@ import com.uconnect.app.data.model.MeDto
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.Json
 
 class SupabaseAuthRepository : AuthRepository {
 
@@ -19,9 +20,12 @@ class SupabaseAuthRepository : AuthRepository {
     }
 
     override suspend fun getMe(): MeDto {
-        return client.postgrest
+        val response = client.postgrest
             .rpc("get_me")
-            .decodeSingle<MeDto>()
+
+        return Json {
+            ignoreUnknownKeys = true
+        }.decodeFromString<MeDto>(response.data)
     }
 
     override suspend fun logout() {
