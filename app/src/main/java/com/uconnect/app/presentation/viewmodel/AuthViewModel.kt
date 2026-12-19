@@ -1,6 +1,7 @@
 
 package com.uconnect.app.presentation.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uconnect.app.core.navigation.Gate
@@ -45,55 +46,84 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.value = LoginUiState(isLoading = true)
 
+            var stage = "LOGIN_AUTH"
+
             try {
-                // 1. Login melalui Supabase Auth
+                Log.d("UCONNECT_AUTH", "Memulai proses login")
+
                 authRepository.login(email.trim(), password)
 
-                // 2. Ambil data akun dari backend
+                stage = "GET_ME"
+                Log.d("UCONNECT_AUTH", "Login berhasil, mengambil data akun")
+
                 val me = authRepository.getMe()
 
-                // 3. Tentukan gate berdasarkan data server
+                stage = "ACCOUNT_GATE"
+
                 val accountGate = gate(
                     confirmed = me.emailConfirmed,
                     status = me.status
                 )
 
-                // 4. Akun restricted/rejected langsung logout
                 if (accountGate == Gate.BLOCKED) {
+                    stage = "LOGOUT_BLOCKED"
                     authRepository.logout()
                 }
 
-                // 5. Simpan tujuan navigasi
                 _uiState.value = LoginUiState(
                     destinationGate = accountGate
                 )
 
+                Log.d("UCONNECT_AUTH", "Gate berhasil ditentukan: $accountGate")
+
             } catch (exception: CancellationException) {
                 throw exception
+
             } catch (exception: Exception) {
-                // Jangan biarkan sesi aktif tanpa verifikasi status akun
+                val errorMessage = exception.message.orEmpty()
+
+                Log.e(
+                    "UCONNECT_AUTH",
+                    "Gagal pada tahap $stage: $errorMessage",
+                    exception
+                )
+
+                if (
+                    stage == "LOGIN_AUTH" &&
+                    errorMessage.contains("email_not_confirmed", ignoreCase = true)
+                ) {
+                    Log.d(
+                        "UCONNECT_AUTH",
+                        "Email belum dikonfirmasi. Mengarahkan ke VERIFY_EMAIL."
+                    )
+
+                    _uiState.value = LoginUiState(
+                        destinationGate = Gate.VERIFY_EMAIL
+                    )
+                    return@launch
+                }
+
                 try {
                     authRepository.logout()
-                } catch (_: Exception) {
-                    // Abaikan kegagalan logout tambahan
+                } catch (logoutException: Exception) {
+                    Log.e(
+                        "UCONNECT_AUTH",
+                        "Logout tambahan gagal: ${logoutException.message}"
+                    )
                 }
 
                 _uiState.value = LoginUiState(
-                    errorMessage = "Login atau pemeriksaan akun gagal. Silakan coba lagi."
+                    errorMessage = "Login atau pemeriksaan akun gagal. Periksa Logcat."
                 )
             }
         }
     }
 
     fun clearError() {
-        _uiState.value = _uiState.value.copy(
-            errorMessage = null
-        )
+        _uiState.value = _uiState.value.copy(errorMessage = null)
     }
 
     fun clearDestination() {
-        _uiState.value = _uiState.value.copy(
-            destinationGate = null
-        )
+        _uiState.value = _uiState.value.copy(destinationGate = null)
     }
 }
