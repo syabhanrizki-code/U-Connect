@@ -301,12 +301,32 @@ fun AppNavHost(gate: Gate? = null) {
 
         // PROFILE
         composable(Routes.PROFILE) {
-            MainTabScreen(
-                selectedRoute = Routes.PROFILE,
+            val profileRepository = androidx.compose.runtime.remember {
+                com.uconnect.app.data.repository.SupabaseProfileRepository()
+            }
+
+            val profileViewModel: com.uconnect.app.presentation.viewmodel.ProfileViewModel =
+                viewModel(
+                    factory = com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory(
+                        authRepository,
+                        profileRepository
+                    )
+                )
+
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
+            com.uconnect.app.presentation.screens.profile.ProfileScreen(
+                uiState = profileUiState,
+                onLoad = { profileViewModel.loadMyProfile() },
+                onSave = { name, faculty, program, cohort, npm ->
+                    profileViewModel.saveProfile(
+                        name, faculty, program, cohort, npm
+                    )
+                },
+                onLogout = onLogout,
                 onTabSelected = { route ->
                     navigateToTab(navController, route)
-                },
-                onLogout = onLogout
+                }
             )
         }
     }
