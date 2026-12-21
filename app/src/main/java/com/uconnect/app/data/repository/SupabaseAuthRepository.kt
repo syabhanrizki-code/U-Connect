@@ -19,6 +19,13 @@ class SupabaseAuthRepository : AuthRepository {
         }
     }
 
+    override suspend fun signup(email: String, password: String) {
+        client.auth.signUpWith(Email) {
+            this.email = email
+            this.password = password
+        }
+    }
+
     override suspend fun getMe(): MeDto {
         val response = client.postgrest
             .rpc("get_me")
