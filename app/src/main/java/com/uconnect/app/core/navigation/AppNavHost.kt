@@ -33,6 +33,8 @@ import androidx.navigation.compose.rememberNavController
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
+import com.uconnect.app.presentation.screens.home.HomeMockData
+import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
 import kotlinx.coroutines.launch
@@ -65,6 +67,7 @@ private val mainTabs = listOf(
 
 @Composable
 fun AppNavHost(gate: Gate? = null) {
+
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
 
@@ -78,6 +81,7 @@ fun AppNavHost(gate: Gate? = null) {
 
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
 
+    // LOGOUT BERSAMA
     val onLogout: () -> Unit = {
         scope.launch {
             try {
@@ -92,11 +96,12 @@ fun AppNavHost(gate: Gate? = null) {
                     launchSingleTop = true
                 }
             } catch (_: Exception) {
-                // Tetap di halaman saat logout gagal.
+                // Tetap berada di halaman jika logout gagal.
             }
         }
     }
 
+    // HALAMAN AWAL BERDASARKAN STATUS AKUN
     val startDestination = when (gate) {
         null -> Routes.LOGIN
         Gate.VERIFY_EMAIL -> Routes.VERIFY_EMAIL
@@ -106,7 +111,9 @@ fun AppNavHost(gate: Gate? = null) {
         Gate.RESTRICTED -> Routes.RESTRICTED
     }
 
+    // NAVIGASI BERDASARKAN HASIL LOGIN
     LaunchedEffect(uiState.destinationGate) {
+
         val destination = when (uiState.destinationGate) {
             Gate.VERIFY_EMAIL -> Routes.VERIFY_EMAIL
             Gate.PENDING -> Routes.PENDING
@@ -175,7 +182,7 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // EMAIL UNVERIFIED
+        // EMAIL VERIFICATION
         composable(Routes.VERIFY_EMAIL) {
             VerifyEmailScreen(
                 message = uiState.successMessage,
@@ -219,7 +226,7 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // ONBOARDING SEMENTARA
+        // ONBOARDING
         composable(Routes.ONBOARDING) {
             OnboardingPlaceholderScreen(
                 onBack = {
@@ -231,10 +238,43 @@ fun AppNavHost(gate: Gate? = null) {
 
         // HOME
         composable(Routes.HOME) {
-            MainTabScreen(
-                selectedRoute = Routes.HOME,
-                onTabSelected = { route ->
-                    navigateToTab(navController, route)
+            HomeScreen(
+                uiState = HomeMockData.loadedState,
+
+                onNotificationClick = {
+                    navigateToTab(navController, Routes.ACTIVITY)
+                },
+
+                onSeeAllActivitiesClick = {
+                    navigateToTab(navController, Routes.ACTIVITY)
+                },
+
+                onActivityClick = {
+                    navigateToTab(navController, Routes.ACTIVITY)
+                },
+
+                onRetryActivities = {},
+
+                onSeeAllDiscussionsClick = {
+                    navigateToTab(navController, Routes.DISCUSSION)
+                },
+
+                onDiscussionClick = {
+                    navigateToTab(navController, Routes.DISCUSSION)
+                },
+
+                onRetryDiscussions = {},
+
+                onTabSelected = { index ->
+                    val destination = when (index) {
+                        0 -> Routes.HOME
+                        1 -> Routes.ACTIVITY
+                        2 -> Routes.DISCUSSION
+                        3 -> Routes.PROFILE
+                        else -> Routes.HOME
+                    }
+
+                    navigateToTab(navController, destination)
                 }
             )
         }
@@ -272,6 +312,23 @@ fun AppNavHost(gate: Gate? = null) {
     }
 }
 
+// NAVIGASI ANTAR TAB
+private fun navigateToTab(
+    navController: NavHostController,
+    route: String
+) {
+    navController.navigate(route) {
+        popUpTo(
+            navController.graph.findStartDestination().id
+        ) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+// VERIFY EMAIL SCREEN
 @Composable
 private fun VerifyEmailScreen(
     message: String?,
@@ -306,6 +363,7 @@ private fun VerifyEmailScreen(
     }
 }
 
+// PENDING STATUS SCREEN
 @Composable
 private fun PendingStatusScreen(
     onContinueOnboarding: () -> Unit,
@@ -326,7 +384,9 @@ private fun PendingStatusScreen(
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            Text("Akun kamu sedang menunggu pemeriksaan administrator.")
+            Text(
+                "Akun kamu sedang menunggu pemeriksaan administrator."
+            )
 
             Button(
                 onClick = onContinueOnboarding,
@@ -342,6 +402,7 @@ private fun PendingStatusScreen(
     }
 }
 
+// ACCOUNT STATUS SCREEN
 @Composable
 private fun AccountStatusScreen(
     title: String,
@@ -375,6 +436,7 @@ private fun AccountStatusScreen(
     }
 }
 
+// ONBOARDING PLACEHOLDER
 @Composable
 private fun OnboardingPlaceholderScreen(
     onBack: () -> Unit,
@@ -411,21 +473,7 @@ private fun OnboardingPlaceholderScreen(
     }
 }
 
-private fun navigateToTab(
-    navController: NavHostController,
-    route: String
-) {
-    navController.navigate(route) {
-        popUpTo(
-            navController.graph.findStartDestination().id
-        ) {
-            saveState = true
-        }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
+// MAIN TAB SCREEN
 @Composable
 private fun MainTabScreen(
     selectedRoute: String,
@@ -468,7 +516,7 @@ private fun MainTabScreen(
                 }
             } else {
                 Text(
-                    mainTabs.first {
+                    text = mainTabs.first {
                         it.route == selectedRoute
                     }.label
                 )

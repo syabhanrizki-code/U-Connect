@@ -1,4 +1,3 @@
-
 package com.uconnect.app.presentation.viewmodel
 
 import android.util.Log
@@ -49,10 +48,16 @@ class AuthViewModel(
             var stage = "LOGIN_AUTH"
 
             try {
+                Log.d("UCONNECT_AUTH", "Memulai proses login.")
+
                 authRepository.login(cleanEmail, password)
 
                 stage = "GET_ME"
+                Log.d("UCONNECT_AUTH", "Login berhasil, mengambil data akun.")
+
                 val me = authRepository.getMe()
+
+                stage = "ACCOUNT_GATE"
 
                 val accountGate = gate(
                     confirmed = me.emailConfirmed,
@@ -60,31 +65,41 @@ class AuthViewModel(
                 )
 
                 if (accountGate == Gate.RESTRICTED) {
+                    stage = "LOGOUT_RESTRICTED"
                     authRepository.logout()
                 }
 
-                _uiState.value = LoginUiState(
-                    destinationGate = accountGate
-                )
-
                 Log.d(
                     "UCONNECT_AUTH",
-                    "Login dan pemeriksaan akun berhasil."
+                    "Gate berhasil ditentukan: $accountGate"
+                )
+
+                _uiState.value = LoginUiState(
+                    destinationGate = accountGate
                 )
 
             } catch (exception: CancellationException) {
                 throw exception
 
             } catch (exception: Exception) {
-                val message = exception.message.orEmpty()
+                val errorMessage = exception.message.orEmpty()
+
+                Log.e(
+                    "UCONNECT_AUTH",
+                    "Login gagal pada tahap $stage. " +
+                            "Tipe error: ${exception::class.simpleName}"
+                )
 
                 if (
                     stage == "LOGIN_AUTH" &&
-                    message.contains("email_not_confirmed", ignoreCase = true)
+                    errorMessage.contains(
+                        "email_not_confirmed",
+                        ignoreCase = true
+                    )
                 ) {
                     Log.d(
                         "UCONNECT_AUTH",
-                        "Email belum dikonfirmasi."
+                        "Email belum dikonfirmasi. Mengarahkan ke VERIFY_EMAIL."
                     )
 
                     _uiState.value = LoginUiState(
@@ -95,15 +110,13 @@ class AuthViewModel(
 
                 try {
                     authRepository.logout()
-                } catch (_: Exception) {
-                    // Tidak mencatat detail sesi.
+                } catch (logoutException: Exception) {
+                    Log.e(
+                        "UCONNECT_AUTH",
+                        "Logout tambahan gagal. Tipe error: " +
+                                "${logoutException::class.simpleName}"
+                    )
                 }
-
-                Log.e(
-                    "UCONNECT_AUTH",
-                    "Login gagal pada tahap $stage: " +
-                            "${exception::class.simpleName}"
-                )
 
                 showError(
                     "Login gagal. Periksa email dan kata sandi, lalu coba lagi."
