@@ -1,3 +1,4 @@
+
 package com.uconnect.app.presentation.viewmodel
 
 import android.util.Log
@@ -7,6 +8,7 @@ import com.uconnect.app.core.navigation.Gate
 import com.uconnect.app.core.navigation.gate
 import com.uconnect.app.data.repository.AuthRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,38 +28,27 @@ class AuthViewModel(
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
+    private var refreshJob: Job? = null
+
     // LOGIN
     fun login(email: String, password: String) {
-        if (_uiState.value.isLoading) return
-
-        val cleanEmail = email.trim()
-
-        if (!isValidEmail(cleanEmail)) {
-            showError("Masukkan alamat email yang valid.")
+        if (!isValidEmail(email)) {
+            showError("Format email tidak valid.")
             return
         }
 
         if (password.length < 8) {
-            showError("Kata sandi minimal 8 karakter.")
+            showError("Password minimal 8 karakter.")
             return
         }
 
         viewModelScope.launch {
             _uiState.value = LoginUiState(isLoading = true)
 
-            var stage = "LOGIN_AUTH"
-
             try {
-                Log.d("UCONNECT_AUTH", "Memulai proses login.")
-
-                authRepository.login(cleanEmail, password)
-
-                stage = "GET_ME"
-                Log.d("UCONNECT_AUTH", "Login berhasil, mengambil data akun.")
+                authRepository.login(email, password)
 
                 val me = authRepository.getMe()
-
-                stage = "ACCOUNT_GATE"
 
                 val accountGate = gate(
                     confirmed = me.emailConfirmed,
@@ -65,61 +56,29 @@ class AuthViewModel(
                 )
 
                 if (accountGate == Gate.RESTRICTED) {
-                    stage = "LOGOUT_RESTRICTED"
-                    authRepository.logout()
+                    try {
+                        authRepository.logout()
+                    } catch (exception: Exception) {
+                        Log.e(
+                            "UCONNECT_AUTH",
+                            "Gagal membersihkan sesi Restricted.",
+                            exception
+                        )
+                    }
                 }
-
-                Log.d(
-                    "UCONNECT_AUTH",
-                    "Gate berhasil ditentukan: $accountGate"
-                )
 
                 _uiState.value = LoginUiState(
                     destinationGate = accountGate
                 )
 
-            } catch (exception: CancellationException) {
-                throw exception
-
             } catch (exception: Exception) {
-                val errorMessage = exception.message.orEmpty()
-
                 Log.e(
                     "UCONNECT_AUTH",
-                    "Login gagal pada tahap $stage. " +
-                            "Tipe error: ${exception::class.simpleName}"
+                    "Login gagal: ${exception.javaClass.simpleName}"
                 )
 
-                if (
-                    stage == "LOGIN_AUTH" &&
-                    errorMessage.contains(
-                        "email_not_confirmed",
-                        ignoreCase = true
-                    )
-                ) {
-                    Log.d(
-                        "UCONNECT_AUTH",
-                        "Email belum dikonfirmasi. Mengarahkan ke VERIFY_EMAIL."
-                    )
-
-                    _uiState.value = LoginUiState(
-                        destinationGate = Gate.VERIFY_EMAIL
-                    )
-                    return@launch
-                }
-
-                try {
-                    authRepository.logout()
-                } catch (logoutException: Exception) {
-                    Log.e(
-                        "UCONNECT_AUTH",
-                        "Logout tambahan gagal. Tipe error: " +
-                                "${logoutException::class.simpleName}"
-                    )
-                }
-
-                showError(
-                    "Login gagal. Periksa email dan kata sandi, lalu coba lagi."
+                _uiState.value = LoginUiState(
+                    errorMessage = "Login gagal. Periksa email dan password kamu."
                 )
             }
         }
@@ -131,59 +90,93 @@ class AuthViewModel(
         password: String,
         confirmPassword: String
     ) {
-        if (_uiState.value.isLoading) return
-
-        val cleanEmail = email.trim()
-
-        if (!isValidEmail(cleanEmail)) {
-            showError("Masukkan alamat email yang valid.")
+        if (!isValidEmail(email)) {
+            showError("Format email tidak valid.")
             return
         }
 
         if (password.length < 8) {
-            showError("Kata sandi minimal 8 karakter.")
+            showError("Password minimal 8 karakter.")
             return
         }
 
         if (password != confirmPassword) {
-            showError("Konfirmasi kata sandi tidak sama.")
+            showError("Konfirmasi password tidak sama.")
             return
         }
 
         viewModelScope.launch {
             _uiState.value = LoginUiState(isLoading = true)
 
-            Log.d(
-                "UCONNECT_REGISTER",
-                "Memulai proses signup."
-            )
-
             try {
-                authRepository.signup(cleanEmail, password)
+                authRepository.signup(email, password)
 
-                Log.d(
-                    "UCONNECT_REGISTER",
-                    "Signup berhasil."
+                _uiState.value = LoginUiState(
+                    successMessage = "Pendaftaran berhasil. Silakan periksa email untuk verifikasi.",
+                    destinationGate = Gate.VERIFY_EMAIL
+                )
+
+            } catch (exception: Exception) {
+                Log.e(
+                    "UCONNECT_AUTH",
+                    "Register gagal: ${exception.javaClass.simpleName}"
                 )
 
                 _uiState.value = LoginUiState(
-                    destinationGate = Gate.VERIFY_EMAIL,
-                    successMessage =
-                        "Pendaftaran berhasil. Silakan periksa email untuk verifikasi."
+                    errorMessage = "Pendaftaran gagal. Silakan coba kembali."
                 )
+            }
+        }
+    }
+
+    // REFRESH STATUS AKUN SAAT APLIKASI KEMBALI AKTIF
+    fun refreshAccountGate(
+        shouldNavigateToHome: Boolean = false
+    ) {
+        if (_uiState.value.isLoading) return
+        if (refreshJob?.isActive == true) return
+
+        refreshJob = viewModelScope.launch {
+            try {
+                if (!authRepository.hasSession()) {
+                    return@launch
+                }
+
+                val me = authRepository.getMe()
+
+                val accountGate = gate(
+                    confirmed = me.emailConfirmed,
+                    status = me.status
+                )
+
+                if (accountGate == Gate.RESTRICTED) {
+                    try {
+                        authRepository.logout()
+                    } catch (exception: Exception) {
+                        Log.e(
+                            "UCONNECT_AUTH",
+                            "Gagal membersihkan sesi Restricted.",
+                            exception
+                        )
+                    }
+                }
+
+                if (
+                    accountGate != Gate.ACTIVE ||
+                    shouldNavigateToHome
+                ) {
+                    _uiState.value = LoginUiState(
+                        destinationGate = accountGate
+                    )
+                }
 
             } catch (exception: CancellationException) {
                 throw exception
 
             } catch (exception: Exception) {
                 Log.e(
-                    "UCONNECT_REGISTER",
-                    "Signup gagal. Tipe error: " +
-                            "${exception::class.simpleName}"
-                )
-
-                showError(
-                    "Pendaftaran gagal. Periksa data yang dimasukkan atau coba lagi."
+                    "UCONNECT_AUTH",
+                    "Refresh status akun gagal: ${exception.javaClass.simpleName}"
                 )
             }
         }
@@ -191,27 +184,26 @@ class AuthViewModel(
 
     // VALIDASI EMAIL
     private fun isValidEmail(email: String): Boolean {
-        return email.isNotBlank() &&
-                android.util.Patterns.EMAIL_ADDRESS
-                    .matcher(email)
-                    .matches()
+        return android.util.Patterns.EMAIL_ADDRESS
+            .matcher(email)
+            .matches()
     }
 
-    // ERROR STATE
+    // TAMPILKAN ERROR
     private fun showError(message: String) {
         _uiState.value = LoginUiState(
             errorMessage = message
         )
     }
 
-    // RESET ERROR
+    // BERSIHKAN ERROR
     fun clearError() {
         _uiState.value = _uiState.value.copy(
             errorMessage = null
         )
     }
 
-    // RESET NAVIGATION
+    // BERSIHKAN TUJUAN NAVIGASI
     fun clearDestination() {
         _uiState.value = _uiState.value.copy(
             destinationGate = null

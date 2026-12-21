@@ -17,12 +17,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -70,8 +75,9 @@ fun AppNavHost(gate: Gate? = null) {
 
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    val authRepository = androidx.compose.runtime.remember {
+    val authRepository = remember {
         SupabaseAuthRepository()
     }
 
@@ -86,6 +92,12 @@ fun AppNavHost(gate: Gate? = null) {
         scope.launch {
             try {
                 authRepository.logout()
+            } catch (exception: Exception) {
+                android.util.Log.e(
+                    "UCONNECT_AUTH",
+                    "Logout gagal: ${exception.javaClass.simpleName}"
+                )
+            } finally {
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -95,8 +107,6 @@ fun AppNavHost(gate: Gate? = null) {
                     }
                     launchSingleTop = true
                 }
-            } catch (_: Exception) {
-                // Tetap berada di halaman jika logout gagal.
             }
         }
     }
@@ -111,7 +121,49 @@ fun AppNavHost(gate: Gate? = null) {
         Gate.RESTRICTED -> Routes.RESTRICTED
     }
 
-    // NAVIGASI BERDASARKAN HASIL LOGIN
+    // REFRESH STATUS AKUN SAAT APLIKASI KEMBALI AKTIF
+    DisposableEffect(
+        lifecycleOwner,
+        authViewModel,
+        navController
+    ) {
+        val observer = LifecycleEventObserver { _, event ->
+
+            if (event == Lifecycle.Event.ON_RESUME) {
+
+                val currentRoute =
+                    navController.currentDestination?.route
+
+                val isInMainArea = currentRoute in setOf(
+                    Routes.HOME,
+                    Routes.ACTIVITY,
+                    Routes.DISCUSSION,
+                    Routes.PROFILE
+                )
+
+                val isOnStatusPage = currentRoute in setOf(
+                    Routes.VERIFY_EMAIL,
+                    Routes.PENDING,
+                    Routes.REJECTED,
+                    Routes.RESTRICTED
+                )
+
+                if (isInMainArea || isOnStatusPage) {
+                    authViewModel.refreshAccountGate(
+                        shouldNavigateToHome = isOnStatusPage
+                    )
+                }
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // NAVIGASI BERDASARKAN HASIL LOGIN DAN REFRESH STATUS
     LaunchedEffect(uiState.destinationGate) {
 
         val destination = when (uiState.destinationGate) {
@@ -301,26 +353,35 @@ fun AppNavHost(gate: Gate? = null) {
 
         // PROFILE
         composable(Routes.PROFILE) {
-            val profileRepository = androidx.compose.runtime.remember {
+            val profileRepository = remember {
                 com.uconnect.app.data.repository.SupabaseProfileRepository()
             }
 
-            val profileViewModel: com.uconnect.app.presentation.viewmodel.ProfileViewModel =
+            val profileViewModel:
+                    com.uconnect.app.presentation.viewmodel.ProfileViewModel =
                 viewModel(
-                    factory = com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory(
-                        authRepository,
-                        profileRepository
-                    )
+                    factory =
+                        com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory(
+                            authRepository,
+                            profileRepository
+                        )
                 )
 
-            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+            val profileUiState by
+            profileViewModel.uiState.collectAsStateWithLifecycle()
 
             com.uconnect.app.presentation.screens.profile.ProfileScreen(
                 uiState = profileUiState,
-                onLoad = { profileViewModel.loadMyProfile() },
+                onLoad = {
+                    profileViewModel.loadMyProfile()
+                },
                 onSave = { name, faculty, program, cohort, npm ->
                     profileViewModel.saveProfile(
-                        name, faculty, program, cohort, npm
+                        name,
+                        faculty,
+                        program,
+                        cohort,
+                        npm
                     )
                 },
                 onLogout = onLogout,
