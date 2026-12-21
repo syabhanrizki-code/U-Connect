@@ -1,4 +1,3 @@
-
 package com.uconnect.app.core.navigation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,24 +18,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
-import com.uconnect.app.presentation.screens.home.HomeMockData
 import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
+import com.uconnect.app.presentation.viewmodel.HomeViewModel
+import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -51,6 +55,9 @@ private object Routes {
     const val ACTIVITY = "activity"
     const val DISCUSSION = "discussion"
     const val PROFILE = "profile"
+    const val NOTIFICATION = "notification"
+    const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
+    const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
 }
 
 private data class TabItem(
@@ -71,7 +78,7 @@ fun AppNavHost(gate: Gate? = null) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
 
-    val authRepository = androidx.compose.runtime.remember {
+    val authRepository = remember {
         SupabaseAuthRepository()
     }
 
@@ -236,35 +243,44 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // HOME
+        // HOME (WP-04 Live)
         composable(Routes.HOME) {
+            val homeRepository = remember { HomeRepository() }
+            val homeViewModel: HomeViewModel = viewModel(
+                factory = HomeViewModelFactory(homeRepository)
+            )
+            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by homeViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
             HomeScreen(
-                uiState = HomeMockData.loadedState,
-
+                uiState = homeUiState,
                 onNotificationClick = {
-                    navigateToTab(navController, Routes.ACTIVITY)
+                    navController.navigate(Routes.NOTIFICATION)
                 },
-
                 onSeeAllActivitiesClick = {
                     navigateToTab(navController, Routes.ACTIVITY)
                 },
-
-                onActivityClick = {
-                    navigateToTab(navController, Routes.ACTIVITY)
+                onActivityClick = { activityId ->
+                    navController.navigate("activity_detail/$activityId")
                 },
-
-                onRetryActivities = {},
-
+                onRetryActivities = {
+                    homeViewModel.retryActivities()
+                },
                 onSeeAllDiscussionsClick = {
                     navigateToTab(navController, Routes.DISCUSSION)
                 },
-
-                onDiscussionClick = {
-                    navigateToTab(navController, Routes.DISCUSSION)
+                onDiscussionClick = { postId ->
+                    navController.navigate("discussion_detail/$postId")
                 },
-
-                onRetryDiscussions = {},
-
+                onRetryDiscussions = {
+                    homeViewModel.retryDiscussions()
+                },
                 onTabSelected = { index ->
                     val destination = when (index) {
                         0 -> Routes.HOME
@@ -273,7 +289,6 @@ fun AppNavHost(gate: Gate? = null) {
                         3 -> Routes.PROFILE
                         else -> Routes.HOME
                     }
-
                     navigateToTab(navController, destination)
                 }
             )
@@ -307,6 +322,39 @@ fun AppNavHost(gate: Gate? = null) {
                     navigateToTab(navController, route)
                 },
                 onLogout = onLogout
+            )
+        }
+
+        // PLACEHOLDER DETAIL / NOTIFICATION (sementara sebelum UI-06, WP-10, WP-15)
+        composable(Routes.NOTIFICATION) {
+            PlaceholderDetailScreen(
+                title = "Notifikasi (UI-13)",
+                subtitle = "Menunggu integrasi WP-15",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.ACTIVITY_DETAIL,
+            arguments = listOf(navArgument("activityId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val activityId = backStackEntry.arguments?.getString("activityId").orEmpty()
+            PlaceholderDetailScreen(
+                title = "Detail Aktivitas (UI-06)",
+                subtitle = "ID: $activityId",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.DISCUSSION_DETAIL,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val postId = backStackEntry.arguments?.getString("postId").orEmpty()
+            PlaceholderDetailScreen(
+                title = "Detail Diskusi (UI-11)",
+                subtitle = "ID: $postId",
+                onBack = { navController.popBackStack() }
             )
         }
     }
@@ -468,6 +516,38 @@ private fun OnboardingPlaceholderScreen(
 
             TextButton(onClick = onLogout) {
                 Text("Keluar")
+            }
+        }
+    }
+}
+
+// PLACEHOLDER DETAIL / NOTIFICATION
+@Composable
+private fun PlaceholderDetailScreen(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Button(onClick = onBack) {
+                Text("Kembali")
             }
         }
     }
