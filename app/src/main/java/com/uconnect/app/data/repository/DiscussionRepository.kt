@@ -7,6 +7,7 @@ import com.uconnect.app.data.model.ProfileDto
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
@@ -14,6 +15,7 @@ data class ForumPostItem(
     val post: PostDto,
     val author: ProfileDto?
 )
+
 
 data class ForumCommentItem(
     val comment: CommentDto,
@@ -24,6 +26,7 @@ class DiscussionRepository {
 
     private val client = SupabaseClientProvider.client
     private val json = Json { ignoreUnknownKeys = true }
+    fun getCurrentUserId(): String? = client.auth.currentUserOrNull()?.id
 
     suspend fun fetchPosts(
         category: String? = null,
@@ -111,5 +114,6 @@ class DiscussionRepository {
         } catch (_: Exception) {
             emptyMap()
         }
+
     }
 }
