@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -29,9 +30,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +65,8 @@ fun DiscussionDetailScreen(
     onRetry: () -> Unit,
     onLoadMoreComments: () -> Unit,
     onEditPostClick: ((String) -> Unit)? = null,
-    onDeletePostClick: ((String) -> Unit)? = null,
+    onConfirmDeletePost: (() -> Unit)? = null,
+    onDismissDeleteError: (() -> Unit)? = null,
     onReportPostClick: ((String) -> Unit)? = null,
     onDeleteCommentClick: ((String) -> Unit)? = null,
     onReportCommentClick: ((String) -> Unit)? = null,
@@ -71,11 +75,60 @@ fun DiscussionDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     val showPendingFeatureMessage: (String) -> Unit = { msg ->
         scope.launch {
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    val loadedState = uiState as? DiscussionDetailUiState.Loaded
+    LaunchedEffect(loadedState?.deletePostError) {
+        val err = loadedState?.deletePostError
+        if (err != null) {
+            snackbarHostState.showSnackbar(err)
+            onDismissDeleteError?.invoke()
+        }
+    }
+
+    if (showDeleteConfirmDialog && loadedState != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!loadedState.isDeletingPost) showDeleteConfirmDialog = false
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Hapus postingan?") },
+            text = {
+                Text("Postingan beserta seluruh komentarnya tidak akan lagi terlihat oleh mahasiswa lain.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loadedState.isDeletingPost,
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        if (onConfirmDeletePost != null) {
+                            onConfirmDeletePost()
+                        } else {
+                            showPendingFeatureMessage("Fitur hapus postingan tersedia di WP-11")
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "Hapus",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !loadedState.isDeletingPost,
+                    onClick = { showDeleteConfirmDialog = false }
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -88,7 +141,10 @@ fun DiscussionDetailScreen(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        enabled = loadedState?.isDeletingPost != true
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_arrow_back),
                             contentDescription = "Kembali"
@@ -103,64 +159,69 @@ fun DiscussionDetailScreen(
                     )
                 },
                 actions = {
-                    if (uiState is DiscussionDetailUiState.Loaded) {
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_more_vert),
-                                    contentDescription = "Opsi postingan"
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                if (uiState.isOwnPost) {
-                                    DropdownMenuItem(
-                                        text = { Text("Ubah Postingan") },
-                                        onClick = {
-                                            menuExpanded = false
-                                            if (onEditPostClick != null) {
-                                                onEditPostClick(uiState.post.id)
-                                            } else {
-                                                showPendingFeatureMessage("Fitur ubah postingan tersedia di WP-11")
-                                            }
-                                        }
+                    if (loadedState != null) {
+                        if (loadedState.isDeletingPost) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = UConnectSpacing.lg)
+                                    .size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_more_vert),
+                                        contentDescription = "Opsi postingan"
                                     )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "Hapus Postingan",
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        },
-                                        onClick = {
-                                            menuExpanded = false
-                                            if (onDeletePostClick != null) {
-                                                onDeletePostClick(uiState.post.id)
-                                            } else {
-                                                showPendingFeatureMessage("Fitur hapus postingan tersedia di WP-11")
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    if (loadedState.isOwnPost) {
+                                        DropdownMenuItem(
+                                            text = { Text("Ubah Postingan") },
+                                            onClick = {
+                                                menuExpanded = false
+                                                if (onEditPostClick != null) {
+                                                    onEditPostClick(loadedState.post.id)
+                                                } else {
+                                                    showPendingFeatureMessage("Fitur ubah postingan tersedia di WP-11")
+                                                }
                                             }
-                                        }
-                                    )
-                                } else {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "Laporkan Konten",
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        },
-                                        onClick = {
-                                            menuExpanded = false
-                                            if (onReportPostClick != null) {
-                                                onReportPostClick(uiState.post.id)
-                                            } else {
-                                                showPendingFeatureMessage("Fitur laporkan konten tersedia di WP-13")
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Hapus Postingan",
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                showDeleteConfirmDialog = true
                                             }
-                                        }
-                                    )
+                                        )
+                                    } else {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Laporkan Konten",
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                if (onReportPostClick != null) {
+                                                    onReportPostClick(loadedState.post.id)
+                                                } else {
+                                                    showPendingFeatureMessage("Fitur laporkan konten tersedia di WP-13")
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

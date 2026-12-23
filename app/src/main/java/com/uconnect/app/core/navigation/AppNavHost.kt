@@ -16,7 +16,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,9 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -39,13 +35,13 @@ import androidx.navigation.navArgument
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
-import com.uconnect.app.data.repository.SupabaseProfileRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
+import com.uconnect.app.presentation.screens.discussion.CreateEditPostScreen
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
+import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
-import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
 import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModel
@@ -54,8 +50,8 @@ import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModel
 import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModelFactory
 import com.uconnect.app.presentation.viewmodel.HomeViewModel
 import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
-import com.uconnect.app.presentation.viewmodel.ProfileViewModel
-import com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory
+import com.uconnect.app.presentation.viewmodel.PostEditorViewModel
+import com.uconnect.app.presentation.viewmodel.PostEditorViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -74,6 +70,7 @@ private object Routes {
     const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
     const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
     const val CREATE_POST = "create_post"
+    const val EDIT_POST = "edit_post/{postId}"
 }
 
 private data class TabItem(
@@ -93,7 +90,6 @@ fun AppNavHost(gate: Gate? = null) {
 
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     val authRepository = remember {
         SupabaseAuthRepository()
@@ -110,12 +106,6 @@ fun AppNavHost(gate: Gate? = null) {
         scope.launch {
             try {
                 authRepository.logout()
-            } catch (exception: Exception) {
-                android.util.Log.e(
-                    "UCONNECT_AUTH",
-                    "Logout gagal: ${exception.javaClass.simpleName}"
-                )
-            } finally {
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -125,6 +115,8 @@ fun AppNavHost(gate: Gate? = null) {
                     }
                     launchSingleTop = true
                 }
+            } catch (_: Exception) {
+                // Tetap berada di halaman jika logout gagal.
             }
         }
     }
@@ -139,49 +131,7 @@ fun AppNavHost(gate: Gate? = null) {
         Gate.RESTRICTED -> Routes.RESTRICTED
     }
 
-    // REFRESH STATUS AKUN SAAT APLIKASI KEMBALI AKTIF
-    DisposableEffect(
-        lifecycleOwner,
-        authViewModel,
-        navController
-    ) {
-        val observer = LifecycleEventObserver { _, event ->
-
-            if (event == Lifecycle.Event.ON_RESUME) {
-
-                val currentRoute =
-                    navController.currentDestination?.route
-
-                val isInMainArea = currentRoute in setOf(
-                    Routes.HOME,
-                    Routes.ACTIVITY,
-                    Routes.DISCUSSION,
-                    Routes.PROFILE
-                )
-
-                val isOnStatusPage = currentRoute in setOf(
-                    Routes.VERIFY_EMAIL,
-                    Routes.PENDING,
-                    Routes.REJECTED,
-                    Routes.RESTRICTED
-                )
-
-                if (isInMainArea || isOnStatusPage) {
-                    authViewModel.refreshAccountGate(
-                        shouldNavigateToHome = isOnStatusPage
-                    )
-                }
-            }
-        }
-
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    // NAVIGASI BERDASARKAN HASIL LOGIN DAN REFRESH STATUS
+    // NAVIGASI BERDASARKAN HASIL LOGIN
     LaunchedEffect(uiState.destinationGate) {
 
         val destination = when (uiState.destinationGate) {
@@ -307,13 +257,23 @@ fun AppNavHost(gate: Gate? = null) {
         }
 
         // HOME (WP-04 Live)
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { backStackEntry ->
             val homeRepository = remember { HomeRepository() }
             val homeViewModel: HomeViewModel = viewModel(
                 factory = HomeViewModelFactory(homeRepository)
             )
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val requireGate by homeViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshHome by backStackEntry.savedStateHandle
+                .getStateFlow("forum_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshHome) {
+                if (shouldRefreshHome) {
+                    homeViewModel.loadHome()
+                    backStackEntry.savedStateHandle["forum_refresh"] = false
+                }
+            }
 
             LaunchedEffect(requireGate) {
                 if (requireGate) {
@@ -368,13 +328,23 @@ fun AppNavHost(gate: Gate? = null) {
         }
 
         // DISCUSSION (UI-10 Live)
-        composable(Routes.DISCUSSION) {
+        composable(Routes.DISCUSSION) { backStackEntry ->
             val discussionRepository = remember { DiscussionRepository() }
             val feedViewModel: DiscussionFeedViewModel = viewModel(
                 factory = DiscussionFeedViewModelFactory(discussionRepository)
             )
             val feedUiState by feedViewModel.uiState.collectAsStateWithLifecycle()
             val requireGate by feedViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshForum by backStackEntry.savedStateHandle
+                .getStateFlow("forum_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshForum) {
+                if (shouldRefreshForum) {
+                    feedViewModel.refresh()
+                    backStackEntry.savedStateHandle["forum_refresh"] = false
+                }
+            }
 
             LaunchedEffect(requireGate) {
                 if (requireGate) {
@@ -412,49 +382,14 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PROFILE - WP02 + WP03
+        // PROFILE
         composable(Routes.PROFILE) {
-
-            val profileRepository = remember {
-                SupabaseProfileRepository()
-            }
-
-            val profileViewModel: ProfileViewModel = viewModel(
-                factory = ProfileViewModelFactory(
-                    authRepository,
-                    profileRepository
-                )
-            )
-
-            val profileUiState by
-            profileViewModel.uiState.collectAsStateWithLifecycle()
-
-            ProfileScreen(
-                uiState = profileUiState,
-
-                onLoad = {
-                    profileViewModel.loadMyProfile()
-                },
-
-                onSave = { name, faculty, program, cohort, npm ->
-                    profileViewModel.saveProfile(
-                        name,
-                        faculty,
-                        program,
-                        cohort,
-                        npm
-                    )
-                },
-
-                onUploadPhoto = { photo ->
-                    profileViewModel.uploadProfilePhoto(photo)
-                },
-
-                onLogout = onLogout,
-
+            MainTabScreen(
+                selectedRoute = Routes.PROFILE,
                 onTabSelected = { route ->
                     navigateToTab(navController, route)
-                }
+                },
+                onLogout = onLogout
             )
         }
 
@@ -479,7 +414,7 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // DISCUSSION DETAIL (UI-11 Live)
+        // DISCUSSION DETAIL (UI-11 Live + Delete Post WP-11)
         composable(
             route = Routes.DISCUSSION_DETAIL,
             arguments = listOf(navArgument("postId") { type = NavType.StringType })
@@ -491,6 +426,31 @@ fun AppNavHost(gate: Gate? = null) {
             )
             val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
             val requireGate by detailViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshDetail by backStackEntry.savedStateHandle
+                .getStateFlow("post_detail_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshDetail) {
+                if (shouldRefreshDetail) {
+                    detailViewModel.loadDetail()
+                    backStackEntry.savedStateHandle["post_detail_refresh"] = false
+                }
+            }
+
+            val isPostDeleted = (detailUiState as? DiscussionDetailUiState.Loaded)?.isPostDeleted == true
+            LaunchedEffect(isPostDeleted) {
+                if (isPostDeleted) {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.popBackStack()
+                }
+            }
 
             LaunchedEffect(requireGate) {
                 if (requireGate) {
@@ -502,15 +462,106 @@ fun AppNavHost(gate: Gate? = null) {
                 uiState = detailUiState,
                 onBack = { navController.popBackStack() },
                 onRetry = { detailViewModel.loadDetail() },
-                onLoadMoreComments = { detailViewModel.loadMoreComments() }
+                onLoadMoreComments = { detailViewModel.loadMoreComments() },
+                onEditPostClick = { id ->
+                    navController.navigate("edit_post/$id")
+                },
+                onConfirmDeletePost = {
+                    detailViewModel.deletePost()
+                },
+                onDismissDeleteError = {
+                    detailViewModel.clearDeleteError()
+                }
             )
         }
 
+        // CREATE POST (UI-12 Create Mode - WP-11)
         composable(Routes.CREATE_POST) {
-            PlaceholderDetailScreen(
-                title = "Buat Diskusi (UI-12)",
-                subtitle = "Menunggu integrasi WP-11",
-                onBack = { navController.popBackStack() }
+            val discussionRepository = remember { DiscussionRepository() }
+            val editorViewModel: PostEditorViewModel = viewModel(
+                factory = PostEditorViewModelFactory(postId = null, repository = discussionRepository)
+            )
+            val editorUiState by editorViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by editorViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(editorUiState.savedPostId) {
+                val createdId = editorUiState.savedPostId
+                if (createdId != null) {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.navigate("discussion_detail/$createdId") {
+                        popUpTo(Routes.CREATE_POST) { inclusive = true }
+                    }
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            CreateEditPostScreen(
+                uiState = editorUiState,
+                onCategorySelected = { editorViewModel.selectCategory(it) },
+                onTitleChange = { editorViewModel.updateTitle(it) },
+                onBodyChange = { editorViewModel.updateBody(it) },
+                onSubmit = { editorViewModel.submit() },
+                onRetryLoad = {},
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // EDIT POST (UI-12 Edit Mode - WP-11)
+        composable(
+            route = Routes.EDIT_POST,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val postId = backStackEntry.arguments?.getString("postId").orEmpty()
+            val discussionRepository = remember { DiscussionRepository() }
+            val editorViewModel: PostEditorViewModel = viewModel(
+                factory = PostEditorViewModelFactory(postId = postId, repository = discussionRepository)
+            )
+            val editorUiState by editorViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by editorViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(editorUiState.savedPostId) {
+                if (editorUiState.savedPostId != null) {
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set("post_detail_refresh", true)
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.popBackStack()
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            CreateEditPostScreen(
+                uiState = editorUiState,
+                onCategorySelected = { editorViewModel.selectCategory(it) },
+                onTitleChange = { editorViewModel.updateTitle(it) },
+                onBodyChange = { editorViewModel.updateBody(it) },
+                onSubmit = { editorViewModel.submit() },
+                onRetryLoad = { editorViewModel.loadPostForEdit() },
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }
