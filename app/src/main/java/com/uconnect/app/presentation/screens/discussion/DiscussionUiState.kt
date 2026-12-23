@@ -62,6 +62,11 @@ sealed interface DiscussionDetailUiState {
         val commentsErrorMessage: String? = null,
         val isDeletingPost: Boolean = false,
         val deletePostError: String? = null,
-        val isPostDeleted: Boolean = false
+        val isPostDeleted: Boolean = false,
+        val commentDraft: String = "",
+        val commentError: String? = null,
+        val isSubmittingComment: Boolean = false,
+        val deletingCommentId: String? = null,
+        val commentActionMessage: String? = null
     ) : DiscussionDetailUiState
 }
