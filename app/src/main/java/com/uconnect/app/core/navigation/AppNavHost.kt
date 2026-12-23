@@ -36,15 +36,22 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.data.repository.SupabaseProfileRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
+import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
+import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
+import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModel
+import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModelFactory
+import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModel
+import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModelFactory
 import com.uconnect.app.presentation.viewmodel.HomeViewModel
 import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ProfileViewModel
@@ -66,6 +73,7 @@ private object Routes {
     const val NOTIFICATION = "notification"
     const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
     const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
+    const val CREATE_POST = "create_post"
 }
 
 private data class TabItem(
@@ -359,12 +367,47 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // DISCUSSION
+        // DISCUSSION (UI-10 Live)
         composable(Routes.DISCUSSION) {
-            MainTabScreen(
-                selectedRoute = Routes.DISCUSSION,
-                onTabSelected = { route ->
-                    navigateToTab(navController, route)
+            val discussionRepository = remember { DiscussionRepository() }
+            val feedViewModel: DiscussionFeedViewModel = viewModel(
+                factory = DiscussionFeedViewModelFactory(discussionRepository)
+            )
+            val feedUiState by feedViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by feedViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            DiscussionFeedScreen(
+                uiState = feedUiState,
+                onCategorySelected = { category ->
+                    feedViewModel.selectCategory(category)
+                },
+                onPostClick = { postId ->
+                    navController.navigate("discussion_detail/$postId")
+                },
+                onCreatePostClick = {
+                    navController.navigate(Routes.CREATE_POST)
+                },
+                onRetry = {
+                    feedViewModel.refresh()
+                },
+                onLoadMore = {
+                    feedViewModel.loadMore()
+                },
+                onTabSelected = { index ->
+                    val destination = when (index) {
+                        0 -> Routes.HOME
+                        1 -> Routes.ACTIVITY
+                        2 -> Routes.DISCUSSION
+                        3 -> Routes.PROFILE
+                        else -> Routes.DISCUSSION
+                    }
+                    navigateToTab(navController, destination)
                 }
             )
         }
@@ -415,7 +458,7 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PLACEHOLDER DETAIL / NOTIFICATION (sementara sebelum UI-06, WP-10, WP-15)
+        // PLACEHOLDER NOTIFICATION & ACTIVITY DETAIL
         composable(Routes.NOTIFICATION) {
             PlaceholderDetailScreen(
                 title = "Notifikasi (UI-13)",
@@ -436,14 +479,37 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
+        // DISCUSSION DETAIL (UI-11 Live)
         composable(
             route = Routes.DISCUSSION_DETAIL,
             arguments = listOf(navArgument("postId") { type = NavType.StringType })
         ) { backStackEntry ->
             val postId = backStackEntry.arguments?.getString("postId").orEmpty()
+            val discussionRepository = remember { DiscussionRepository() }
+            val detailViewModel: DiscussionDetailViewModel = viewModel(
+                factory = DiscussionDetailViewModelFactory(postId, discussionRepository)
+            )
+            val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by detailViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            DiscussionDetailScreen(
+                uiState = detailUiState,
+                onBack = { navController.popBackStack() },
+                onRetry = { detailViewModel.loadDetail() },
+                onLoadMoreComments = { detailViewModel.loadMoreComments() }
+            )
+        }
+
+        composable(Routes.CREATE_POST) {
             PlaceholderDetailScreen(
-                title = "Detail Diskusi (UI-11)",
-                subtitle = "ID: $postId",
+                title = "Buat Diskusi (UI-12)",
+                subtitle = "Menunggu integrasi WP-11",
                 onBack = { navController.popBackStack() }
             )
         }

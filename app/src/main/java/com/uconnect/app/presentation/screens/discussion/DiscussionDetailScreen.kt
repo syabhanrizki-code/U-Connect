@@ -1,0 +1,423 @@
+package com.uconnect.app.presentation.screens.discussion
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.uconnect.app.R
+import com.uconnect.app.core.components.AvatarSize
+import com.uconnect.app.core.components.CommentItem
+import com.uconnect.app.core.components.EmptyState
+import com.uconnect.app.core.components.ErrorState
+import com.uconnect.app.core.components.LoadingState
+import com.uconnect.app.core.components.UserAvatar
+import com.uconnect.app.core.theme.UConnectSpacing
+import com.uconnect.app.core.theme.UConnectTheme
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiscussionDetailScreen(
+    uiState: DiscussionDetailUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadMoreComments: () -> Unit,
+    onEditPostClick: ((String) -> Unit)? = null,
+    onDeletePostClick: ((String) -> Unit)? = null,
+    onReportPostClick: ((String) -> Unit)? = null,
+    onDeleteCommentClick: ((String) -> Unit)? = null,
+    onReportCommentClick: ((String) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val showPendingFeatureMessage: (String) -> Unit = { msg ->
+        scope.launch {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_arrow_back),
+                            contentDescription = "Kembali"
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Detail Diskusi",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                actions = {
+                    if (uiState is DiscussionDetailUiState.Loaded) {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_more_vert),
+                                    contentDescription = "Opsi postingan"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                if (uiState.isOwnPost) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ubah Postingan") },
+                                        onClick = {
+                                            menuExpanded = false
+                                            if (onEditPostClick != null) {
+                                                onEditPostClick(uiState.post.id)
+                                            } else {
+                                                showPendingFeatureMessage("Fitur ubah postingan tersedia di WP-11")
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "Hapus Postingan",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            if (onDeletePostClick != null) {
+                                                onDeletePostClick(uiState.post.id)
+                                            } else {
+                                                showPendingFeatureMessage("Fitur hapus postingan tersedia di WP-11")
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "Laporkan Konten",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            if (onReportPostClick != null) {
+                                                onReportPostClick(uiState.post.id)
+                                            } else {
+                                                showPendingFeatureMessage("Fitur laporkan konten tersedia di WP-13")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(UConnectSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+        ) {
+            when (uiState) {
+                is DiscussionDetailUiState.Loading -> {
+                    item {
+                        LoadingState(message = "Memuat detail diskusi...")
+                    }
+                }
+                is DiscussionDetailUiState.Unavailable -> {
+                    item {
+                        EmptyState(
+                            title = "Diskusi tidak tersedia",
+                            description = "Postingan mungkin sudah dihapus atau disembunyikan.",
+                            actionLabel = "Kembali",
+                            onActionClick = onBack
+                        )
+                    }
+                }
+                is DiscussionDetailUiState.Error -> {
+                    item {
+                        ErrorState(
+                            title = "Gagal memuat detail diskusi",
+                            message = uiState.message,
+                            onRetry = onRetry
+                        )
+                    }
+                }
+                is DiscussionDetailUiState.Loaded -> {
+                    item {
+                        FullPostCard(post = uiState.post)
+                    }
+
+                    item {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    item {
+                        Text(
+                            text = "Komentar (${uiState.comments.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+
+                    if (uiState.commentsErrorMessage != null && uiState.comments.isEmpty()) {
+                        item {
+                            ErrorState(
+                                title = "Gagal memuat komentar",
+                                message = uiState.commentsErrorMessage,
+                                onRetry = onRetry
+                            )
+                        }
+                    } else if (uiState.comments.isEmpty()) {
+                        item {
+                            EmptyState(
+                                title = "Belum ada komentar",
+                                description = "Diskusi ini belum memiliki komentar."
+                            )
+                        }
+                    } else {
+                        items(
+                            items = uiState.comments,
+                            key = { it.id }
+                        ) { comment ->
+                            OutlinedCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.outlinedCardColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                CommentItem(
+                                    modifier = Modifier.padding(horizontal = UConnectSpacing.lg, vertical = UConnectSpacing.xs),
+                                    authorName = comment.authorName,
+                                    timestampLabel = comment.timestampLabel,
+                                    body = comment.body,
+                                    isOwnComment = comment.isOwnComment,
+                                    onDeleteClick = {
+                                        if (onDeleteCommentClick != null) {
+                                            onDeleteCommentClick(comment.id)
+                                        } else {
+                                            showPendingFeatureMessage("Hapus komentar tersedia di WP-12")
+                                        }
+                                    },
+                                    onReportClick = {
+                                        if (onReportCommentClick != null) {
+                                            onReportCommentClick(comment.id)
+                                        } else {
+                                            showPendingFeatureMessage("Laporkan komentar tersedia di WP-13")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        if (uiState.hasMoreComments) {
+                            item {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (uiState.isLoadingMoreComments) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = onLoadMoreComments,
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        ) {
+                                            Text("Muat komentar lainnya")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullPostCard(
+    post: DiscussionFeedItemUi,
+    modifier: Modifier = Modifier
+) {
+    OutlinedCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(UConnectSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+            ) {
+                Text(
+                    text = post.categoryLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UserAvatar(
+                    name = post.authorName,
+                    size = AvatarSize.SMALL
+                )
+                val meta = buildList {
+                    add(post.authorName)
+                    post.authorSubtitle?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    add(post.timestampLabel)
+                }.joinToString(" • ")
+
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Text(
+                text = post.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = post.body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Loaded Owner")
+@Composable
+private fun DiscussionDetailLoadedPreview() {
+    UConnectTheme {
+        DiscussionDetailScreen(
+            uiState = DiscussionDetailUiState.Loaded(
+                post = DiscussionFeedItemUi(
+                    id = "1",
+                    authorId = "u1",
+                    authorName = "Rafi Nugraha",
+                    authorSubtitle = "Teknik Informatika",
+                    timestampLabel = "12 menit lalu",
+                    categoryRaw = "qa",
+                    categoryLabel = "Tanya Jawab",
+                    title = "Rekomendasi spot tenang dengan stopkontak untuk kerja kelompok?",
+                    body = "Teman-teman, selain lantai 2 Perpustakaan Pusat, ada tempat nyaman di sekitar Fakultas Teknik untuk persiapan presentasi UAS minggu depan? Terima kasih."
+                ),
+                isOwnPost = true,
+                comments = listOf(
+                    DiscussionCommentItemUi(
+                        id = "c1",
+                        authorId = "u2",
+                        authorName = "Dimas Pratama",
+                        timestampLabel = "8 mnt lalu",
+                        body = "Di ruang baca dekat lobi gedung teknik biasanya tenang dan banyak colokan.",
+                        isOwnComment = false
+                    ),
+                    DiscussionCommentItemUi(
+                        id = "c2",
+                        authorId = "u1",
+                        authorName = "Rafi Nugraha (Anda)",
+                        timestampLabel = "3 mnt lalu",
+                        body = "Siap, terima kasih infonya Dimas! Nanti sore saya cek ke sana.",
+                        isOwnComment = true
+                    )
+                )
+            ),
+            onBack = {},
+            onRetry = {},
+            onLoadMoreComments = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Unavailable")
+@Composable
+private fun DiscussionDetailUnavailablePreview() {
+    UConnectTheme {
+        DiscussionDetailScreen(
+            uiState = DiscussionDetailUiState.Unavailable,
+            onBack = {},
+            onRetry = {},
+            onLoadMoreComments = {}
+        )
+    }
+}

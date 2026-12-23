@@ -1,0 +1,182 @@
+package com.uconnect.app.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.uconnect.app.data.repository.DiscussionRepository
+import com.uconnect.app.data.repository.ForumCommentItem
+import com.uconnect.app.data.repository.ForumPostItem
+import com.uconnect.app.presentation.screens.discussion.DiscussionCommentItemUi
+import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
+import com.uconnect.app.presentation.screens.discussion.DiscussionFeedItemUi
+import com.uconnect.app.presentation.screens.discussion.ForumCategories
+import io.github.jan.supabase.exceptions.RestException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class DiscussionDetailViewModel(
+    private val postId: String,
+    private val repository: DiscussionRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<DiscussionDetailUiState>(DiscussionDetailUiState.Loading)
+    val uiState: StateFlow<DiscussionDetailUiState> = _uiState.asStateFlow()
+
+    private val _requireStatusGate = MutableStateFlow(false)
+    val requireStatusGate: StateFlow<Boolean> = _requireStatusGate.asStateFlow()
+
+    private val pageSize = 20
+    private var commentOffset = 0
+
+    private val wibZone = ZoneId.of("Asia/Jakarta")
+    private val shortDateFormatter =
+        DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm 'WIB'", Locale("id", "ID"))
+
+    init {
+        loadDetail()
+    }
+
+    fun loadDetail() {
+        commentOffset = 0
+        viewModelScope.launch {
+            _uiState.value = DiscussionDetailUiState.Loading
+            try {
+                val postDeferred = async { repository.fetchPostDetail(postId) }
+                val commentsDeferred = async {
+                    runCatching {
+                        repository.fetchComments(postId = postId, limit = pageSize, offset = 0)
+                    }
+                }
+
+                val postItem = postDeferred.await()
+                if (postItem == null) {
+                    _uiState.value = DiscussionDetailUiState.Unavailable
+                    return@launch
+                }
+
+                val currentUserId = repository.getCurrentUserId()
+                val commentsResult = commentsDeferred.await()
+                val comments = commentsResult.getOrNull().orEmpty()
+                commentOffset = comments.size
+
+                _uiState.value = DiscussionDetailUiState.Loaded(
+                    post = postItem.toDetailUi(),
+                    isOwnPost = currentUserId != null && postItem.post.authorId == currentUserId,
+                    comments = comments.map { it.toCommentUi(currentUserId) },
+                    hasMoreComments = comments.size >= pageSize,
+                    commentsErrorMessage = commentsResult.exceptionOrNull()?.let {
+                        "Gagal memuat komentar."
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                _uiState.value = DiscussionDetailUiState.Error(friendlyError(e))
+            }
+        }
+    }
+
+    fun loadMoreComments() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        if (current.isLoadingMoreComments || !current.hasMoreComments) return
+
+        viewModelScope.launch {
+            _uiState.value = current.copy(isLoadingMoreComments = true, commentsErrorMessage = null)
+            try {
+                val currentUserId = repository.getCurrentUserId()
+                val next = repository.fetchComments(
+                    postId = postId,
+                    limit = pageSize,
+                    offset = commentOffset
+                )
+                commentOffset += next.size
+                val merged = (current.comments + next.map { it.toCommentUi(currentUserId) }).distinctBy { it.id }
+                _uiState.value = current.copy(
+                    comments = merged,
+                    isLoadingMoreComments = false,
+                    hasMoreComments = next.size >= pageSize
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                _uiState.value = current.copy(
+                    isLoadingMoreComments = false,
+                    commentsErrorMessage = friendlyError(e)
+                )
+            }
+        }
+    }
+
+    private fun handleGateError(e: Exception) {
+        if (e is RestException) {
+            val msg = e.message.orEmpty()
+            if (e.statusCode == 401 || msg.contains("ACCOUNT_NOT_ACTIVE") || msg.contains("SESSION_REQUIRED")) {
+                _requireStatusGate.value = true
+            }
+        }
+    }
+
+    private fun friendlyError(e: Exception): String = when (e) {
+        is RestException -> when (e.statusCode) {
+            401 -> "Sesi berakhir. Silakan masuk ulang."
+            403 -> "Akun belum aktif atau tidak memiliki akses."
+            429 -> "Terlalu banyak permintaan. Coba sebentar lagi."
+            else -> "Gagal memuat detail diskusi dari server."
+        }
+        else -> "Terjadi gangguan jaringan saat memuat detail diskusi."
+    }
+
+    private fun ForumPostItem.toDetailUi(): DiscussionFeedItemUi {
+        val authorName = author?.name?.takeIf { it.isNotBlank() } ?: "Mahasiswa"
+        val subtitle = author?.program?.takeIf { it.isNotBlank() }
+        return DiscussionFeedItemUi(
+            id = post.id,
+            authorId = post.authorId,
+            authorName = authorName,
+            authorSubtitle = subtitle,
+            timestampLabel = formatTime(post.createdAt),
+            categoryRaw = post.category,
+            categoryLabel = ForumCategories.labelOf(post.category),
+            title = post.title,
+            body = post.body
+        )
+    }
+
+    private fun ForumCommentItem.toCommentUi(currentUserId: String?): DiscussionCommentItemUi {
+        val isOwn = currentUserId != null && comment.authorId == currentUserId
+        val baseName = author?.name?.takeIf { it.isNotBlank() }
+        val displayName = if (isOwn && baseName != null) "$baseName (Anda)" else baseName
+        return DiscussionCommentItemUi(
+            id = comment.id,
+            authorId = comment.authorId,
+            authorName = displayName,
+            timestampLabel = formatTime(comment.createdAt),
+            body = comment.body,
+            isOwnComment = isOwn
+        )
+    }
+
+    private fun formatTime(iso: String): String = try {
+        val created = OffsetDateTime.parse(iso).toInstant()
+        val diff = Duration.between(created, Instant.now())
+        when {
+            diff.toMinutes() < 1 -> "Baru saja"
+            diff.toMinutes() < 60 -> "${diff.toMinutes()} menit lalu"
+            diff.toHours() < 24 -> "${diff.toHours()} jam lalu"
+            else -> OffsetDateTime.parse(iso).atZoneSameInstant(wibZone).format(shortDateFormatter)
+        }
+    } catch (_: Exception) {
+        iso
+    }
+}
