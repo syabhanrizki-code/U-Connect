@@ -59,6 +59,9 @@ sealed interface DiscussionDetailUiState {
         val comments: List<DiscussionCommentItemUi>,
         val isLoadingMoreComments: Boolean = false,
         val hasMoreComments: Boolean = false,
-        val commentsErrorMessage: String? = null
+        val commentsErrorMessage: String? = null,
+        val isDeletingPost: Boolean = false,
+        val deletePostError: String? = null,
+        val isPostDeleted: Boolean = false
     ) : DiscussionDetailUiState
 }

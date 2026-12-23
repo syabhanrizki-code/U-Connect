@@ -4,12 +4,15 @@ import com.uconnect.app.core.config.SupabaseClientProvider
 import com.uconnect.app.data.model.CommentDto
 import com.uconnect.app.data.model.PostDto
 import com.uconnect.app.data.model.ProfileDto
+import com.uconnect.app.data.model.OkAckDto
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 data class ForumPostItem(
     val post: PostDto,
@@ -97,6 +100,44 @@ class DiscussionRepository {
         return comments.map { comment ->
             ForumCommentItem(comment = comment, author = profiles[comment.authorId])
         }
+    }
+
+    suspend fun createPost(
+        title: String,
+        body: String,
+        category: String
+    ): PostDto {
+        val params = buildJsonObject {
+            put("p_title", title)
+            put("p_body", body)
+            put("p_category", category)
+        }
+        val response = client.postgrest.rpc("create_post", params)
+        return json.decodeFromString<PostDto>(response.data)
+    }
+
+    suspend fun editPost(
+        postId: String,
+        title: String,
+        body: String,
+        category: String
+    ): PostDto {
+        val params = buildJsonObject {
+            put("p_post_id", postId)
+            put("p_title", title)
+            put("p_body", body)
+            put("p_category", category)
+        }
+        val response = client.postgrest.rpc("edit_post", params)
+        return json.decodeFromString<PostDto>(response.data)
+    }
+
+    suspend fun deletePost(postId: String): Boolean {
+        val params = buildJsonObject {
+            put("p_post_id", postId)
+        }
+        val response = client.postgrest.rpc("delete_post", params)
+        return json.decodeFromString<OkAckDto>(response.data).ok
     }
 
     private suspend fun fetchPublicProfiles(userIds: List<String>): Map<String, ProfileDto> {

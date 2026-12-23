@@ -118,6 +118,34 @@ class DiscussionDetailViewModel(
         }
     }
 
+    fun deletePost() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        if (current.isDeletingPost) return
+
+        viewModelScope.launch {
+            _uiState.value = current.copy(isDeletingPost = true, deletePostError = null)
+            try {
+                repository.deletePost(postId)
+                _uiState.value = current.copy(isDeletingPost = false, isPostDeleted = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                val msg = when {
+                    e is RestException && e.statusCode == 403 -> "Anda tidak berhak menghapus postingan ini."
+                    e is RestException && e.statusCode == 404 -> "Postingan sudah dihapus atau tidak tersedia."
+                    else -> "Gagal menghapus postingan. Periksa daftar diskusi terlebih dahulu."
+                }
+                _uiState.value = current.copy(isDeletingPost = false, deletePostError = msg)
+            }
+        }
+    }
+
+    fun clearDeleteError() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(deletePostError = null)
+    }
+
     private fun handleGateError(e: Exception) {
         if (e is RestException) {
             val msg = e.message.orEmpty()
