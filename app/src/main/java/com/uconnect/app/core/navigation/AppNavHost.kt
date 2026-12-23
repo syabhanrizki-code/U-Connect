@@ -36,12 +36,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.uconnect.app.data.repository.SupabaseAuthRepository
+import com.uconnect.app.data.repository.SupabaseProfileRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
 import com.uconnect.app.presentation.screens.home.HomeMockData
 import com.uconnect.app.presentation.screens.home.HomeScreen
+import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
+import com.uconnect.app.presentation.viewmodel.ProfileViewModel
+import com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -351,30 +355,30 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PROFILE
+        // PROFILE - WP02 + WP03
         composable(Routes.PROFILE) {
+
             val profileRepository = remember {
-                com.uconnect.app.data.repository.SupabaseProfileRepository()
+                SupabaseProfileRepository()
             }
 
-            val profileViewModel:
-                    com.uconnect.app.presentation.viewmodel.ProfileViewModel =
-                viewModel(
-                    factory =
-                        com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory(
-                            authRepository,
-                            profileRepository
-                        )
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModelFactory(
+                    authRepository,
+                    profileRepository
                 )
+            )
 
             val profileUiState by
             profileViewModel.uiState.collectAsStateWithLifecycle()
 
-            com.uconnect.app.presentation.screens.profile.ProfileScreen(
+            ProfileScreen(
                 uiState = profileUiState,
+
                 onLoad = {
                     profileViewModel.loadMyProfile()
                 },
+
                 onSave = { name, faculty, program, cohort, npm ->
                     profileViewModel.saveProfile(
                         name,
@@ -384,7 +388,13 @@ fun AppNavHost(gate: Gate? = null) {
                         npm
                     )
                 },
+
+                onUploadPhoto = { photo ->
+                    profileViewModel.uploadProfilePhoto(photo)
+                },
+
                 onLogout = onLogout,
+
                 onTabSelected = { route ->
                     navigateToTab(navController, route)
                 }
