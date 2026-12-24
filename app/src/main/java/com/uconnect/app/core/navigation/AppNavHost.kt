@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -23,6 +24,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -34,7 +38,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
+import com.uconnect.app.data.repository.SupabaseActivityRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
+import com.uconnect.app.data.repository.SupabaseProfileRepository
+import com.uconnect.app.presentation.screens.activity.ActivityFormScreen
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
 import com.uconnect.app.presentation.screens.discussion.CreateEditPostScreen
@@ -42,6 +49,10 @@ import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
+import com.uconnect.app.presentation.screens.profile.ProfileScreen
+import com.uconnect.app.presentation.viewmodel.ActivityFormMode
+import com.uconnect.app.presentation.viewmodel.ActivityFormViewModel
+import com.uconnect.app.presentation.viewmodel.ActivityFormViewModelFactory
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
 import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModel
@@ -52,6 +63,8 @@ import com.uconnect.app.presentation.viewmodel.HomeViewModel
 import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
 import com.uconnect.app.presentation.viewmodel.PostEditorViewModel
 import com.uconnect.app.presentation.viewmodel.PostEditorViewModelFactory
+import com.uconnect.app.presentation.viewmodel.ProfileViewModel
+import com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -68,6 +81,8 @@ private object Routes {
     const val PROFILE = "profile"
     const val NOTIFICATION = "notification"
     const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
+    const val CREATE_ACTIVITY = "create_activity"
+    const val EDIT_ACTIVITY = "edit_activity/{activityId}"
     const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
     const val CREATE_POST = "create_post"
     const val EDIT_POST = "edit_post/{postId}"
@@ -90,6 +105,7 @@ fun AppNavHost(gate: Gate? = null) {
 
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val authRepository = remember {
         SupabaseAuthRepository()
@@ -106,6 +122,12 @@ fun AppNavHost(gate: Gate? = null) {
         scope.launch {
             try {
                 authRepository.logout()
+            } catch (exception: Exception) {
+                android.util.Log.e(
+                    "UCONNECT_AUTH",
+                    "Logout gagal: ${exception.javaClass.simpleName}"
+                )
+            } finally {
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -115,8 +137,6 @@ fun AppNavHost(gate: Gate? = null) {
                     }
                     launchSingleTop = true
                 }
-            } catch (_: Exception) {
-                // Tetap berada di halaman jika logout gagal.
             }
         }
     }
@@ -129,6 +149,48 @@ fun AppNavHost(gate: Gate? = null) {
         Gate.ACTIVE -> Routes.HOME
         Gate.REJECTED -> Routes.REJECTED
         Gate.RESTRICTED -> Routes.RESTRICTED
+    }
+
+    // REFRESH STATUS AKUN SAAT APLIKASI KEMBALI AKTIF
+    DisposableEffect(
+        lifecycleOwner,
+        authViewModel,
+        navController
+    ) {
+        val observer = LifecycleEventObserver { _, event ->
+
+            if (event == Lifecycle.Event.ON_RESUME) {
+
+                val currentRoute =
+                    navController.currentDestination?.route
+
+                val isInMainArea = currentRoute in setOf(
+                    Routes.HOME,
+                    Routes.ACTIVITY,
+                    Routes.DISCUSSION,
+                    Routes.PROFILE
+                )
+
+                val isOnStatusPage = currentRoute in setOf(
+                    Routes.VERIFY_EMAIL,
+                    Routes.PENDING,
+                    Routes.REJECTED,
+                    Routes.RESTRICTED
+                )
+
+                if (isInMainArea || isOnStatusPage) {
+                    authViewModel.refreshAccountGate(
+                        shouldNavigateToHome = isOnStatusPage
+                    )
+                }
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     // NAVIGASI BERDASARKAN HASIL LOGIN
@@ -317,14 +379,39 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // ACTIVITY
+        // ACTIVITY (placeholder sementara sebelum WP-05 + tombol Buat Kegiatan untuk UI-07)
         composable(Routes.ACTIVITY) {
-            MainTabScreen(
-                selectedRoute = Routes.ACTIVITY,
-                onTabSelected = { route ->
-                    navigateToTab(navController, route)
+            Scaffold(
+                bottomBar = {
+                    NavigationBar {
+                        mainTabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = Routes.ACTIVITY == tab.route,
+                                onClick = { navigateToTab(navController, tab.route) },
+                                icon = {},
+                                label = { Text(tab.label) }
+                            )
+                        }
+                    }
                 }
-            )
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Aktivitas")
+                        Button(onClick = { navController.navigate(Routes.CREATE_ACTIVITY) }) {
+                            Text("Buat Kegiatan")
+                        }
+                    }
+                }
+            }
         }
 
         // DISCUSSION (UI-10 Live)
@@ -382,14 +469,49 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PROFILE
+        // PROFILE - WP02 + WP03
         composable(Routes.PROFILE) {
-            MainTabScreen(
-                selectedRoute = Routes.PROFILE,
+
+            val profileRepository = remember {
+                SupabaseProfileRepository()
+            }
+
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModelFactory(
+                    authRepository,
+                    profileRepository
+                )
+            )
+
+            val profileUiState by
+            profileViewModel.uiState.collectAsStateWithLifecycle()
+
+            ProfileScreen(
+                uiState = profileUiState,
+
+                onLoad = {
+                    profileViewModel.loadMyProfile()
+                },
+
+                onSave = { name, faculty, program, cohort, npm ->
+                    profileViewModel.saveProfile(
+                        name,
+                        faculty,
+                        program,
+                        cohort,
+                        npm
+                    )
+                },
+
+                onUploadPhoto = { photo ->
+                    profileViewModel.uploadProfilePhoto(photo)
+                },
+
+                onLogout = onLogout,
+
                 onTabSelected = { route ->
                     navigateToTab(navController, route)
-                },
-                onLogout = onLogout
+                }
             )
         }
 
@@ -410,6 +532,97 @@ fun AppNavHost(gate: Gate? = null) {
             PlaceholderDetailScreen(
                 title = "Detail Aktivitas (UI-06)",
                 subtitle = "ID: $activityId",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // CREATE ACTIVITY (UI-07 - WP-06)
+        composable(Routes.CREATE_ACTIVITY) {
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val formViewModel: ActivityFormViewModel = viewModel(
+                factory = ActivityFormViewModelFactory(
+                    mode = ActivityFormMode.CREATE,
+                    activityId = null,
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
+            val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by formViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            LaunchedEffect(formUiState.savedActivityId) {
+                val createdId = formUiState.savedActivityId
+                if (createdId != null) {
+                    navController.navigate("activity_detail/$createdId") {
+                        popUpTo(Routes.CREATE_ACTIVITY) { inclusive = true }
+                    }
+                }
+            }
+
+            ActivityFormScreen(
+                uiState = formUiState,
+                onTitleChange = formViewModel::onTitleChange,
+                onDescriptionChange = formViewModel::onDescriptionChange,
+                onLocationChange = formViewModel::onLocationChange,
+                onTypeSelected = formViewModel::onTypeSelected,
+                onCategorySelected = formViewModel::onCategorySelected,
+                onStartDateChange = formViewModel::onStartDateChange,
+                onStartTimeChange = formViewModel::onStartTimeChange,
+                onEndDateChange = formViewModel::onEndDateChange,
+                onEndTimeChange = formViewModel::onEndTimeChange,
+                onSubmit = formViewModel::submitToRepository,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // EDIT ACTIVITY (UI-07 - WP-06)
+        composable(
+            route = Routes.EDIT_ACTIVITY,
+            arguments = listOf(navArgument("activityId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val activityId = backStackEntry.arguments?.getString("activityId").orEmpty()
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val formViewModel: ActivityFormViewModel = viewModel(
+                factory = ActivityFormViewModelFactory(
+                    mode = ActivityFormMode.EDIT,
+                    activityId = activityId,
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
+            val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by formViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            LaunchedEffect(formUiState.savedActivityId) {
+                if (formUiState.savedActivityId != null) {
+                    navController.popBackStack()
+                }
+            }
+
+            ActivityFormScreen(
+                uiState = formUiState,
+                onTitleChange = formViewModel::onTitleChange,
+                onDescriptionChange = formViewModel::onDescriptionChange,
+                onLocationChange = formViewModel::onLocationChange,
+                onTypeSelected = formViewModel::onTypeSelected,
+                onCategorySelected = formViewModel::onCategorySelected,
+                onStartDateChange = formViewModel::onStartDateChange,
+                onStartTimeChange = formViewModel::onStartTimeChange,
+                onEndDateChange = formViewModel::onEndDateChange,
+                onEndTimeChange = formViewModel::onEndTimeChange,
+                onSubmit = formViewModel::submitToRepository,
                 onBack = { navController.popBackStack() }
             )
         }
