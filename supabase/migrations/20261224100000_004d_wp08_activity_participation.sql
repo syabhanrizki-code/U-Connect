@@ -40,12 +40,11 @@ BEGIN
   WHERE a.id = p_activity_id
   FOR UPDATE;
 
-  IF NOT FOUND THEN
+  IF NOT FOUND OR v_activity.is_hidden THEN
     RAISE EXCEPTION USING ERRCODE = 'PT404', MESSAGE = 'NOT_AVAILABLE';
   END IF;
 
   IF v_activity.status IS DISTINCT FROM 'published'
-     OR v_activity.is_hidden
      OR v_activity.end_at <= clock_timestamp() THEN
     RAISE EXCEPTION USING ERRCODE = 'PT409', MESSAGE = 'ACTIVITY_CLOSED';
   END IF;
@@ -108,12 +107,11 @@ BEGIN
   WHERE a.id = p_activity_id
   FOR UPDATE;
 
-  IF NOT FOUND THEN
+  IF NOT FOUND OR v_activity.is_hidden THEN
     RAISE EXCEPTION USING ERRCODE = 'PT404', MESSAGE = 'NOT_AVAILABLE';
   END IF;
 
   IF v_activity.status IS DISTINCT FROM 'published'
-     OR v_activity.is_hidden
      OR v_activity.end_at <= clock_timestamp() THEN
     RAISE EXCEPTION USING ERRCODE = 'PT409', MESSAGE = 'ACTIVITY_CLOSED';
   END IF;

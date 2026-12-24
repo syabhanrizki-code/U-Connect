@@ -589,6 +589,122 @@
           }
         },
         {
+          "name": "WP-08 Join Hidden Activity (Unavailable)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hidden activity join returns HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"NOT_AVAILABLE\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_activity_id\": \"{{HIDDEN_ACTIVITY_ID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/join_activity",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "join_activity"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-08 Leave Hidden Activity (Unavailable)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Hidden activity leave returns HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"NOT_AVAILABLE\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_activity_id\": \"{{HIDDEN_ACTIVITY_ID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/leave_activity",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "leave_activity"
+              ]
+            }
+          }
+        },
+        {
           "name": "WP-09 Activity Participants",
           "request": {
             "method": "GET",
