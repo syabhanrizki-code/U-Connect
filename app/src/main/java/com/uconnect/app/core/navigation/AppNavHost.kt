@@ -670,7 +670,6 @@ fun AppNavHost(gate: Gate? = null) {
                     onLogout()
                 }
             }
-
             DiscussionDetailScreen(
                 uiState = detailUiState,
                 onBack = { navController.popBackStack() },
@@ -684,7 +683,11 @@ fun AppNavHost(gate: Gate? = null) {
                 },
                 onDismissDeleteError = {
                     detailViewModel.clearDeleteError()
-                }
+                },
+                onCommentDraftChange = { detailViewModel.updateCommentDraft(it) },
+                onSubmitComment = { detailViewModel.submitComment() },
+                onConfirmDeleteComment = { detailViewModel.deleteComment(it) },
+                onDismissCommentActionMessage = { detailViewModel.clearCommentActionMessage() }
             )
         }
 

@@ -2,13 +2,13 @@ package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
 import com.uconnect.app.data.model.CommentDto
+import com.uconnect.app.data.model.OkAckDto
 import com.uconnect.app.data.model.PostDto
 import com.uconnect.app.data.model.ProfileDto
-import com.uconnect.app.data.model.OkAckDto
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
-import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -19,7 +19,6 @@ data class ForumPostItem(
     val author: ProfileDto?
 )
 
-
 data class ForumCommentItem(
     val comment: CommentDto,
     val author: ProfileDto?
@@ -29,6 +28,7 @@ class DiscussionRepository {
 
     private val client = SupabaseClientProvider.client
     private val json = Json { ignoreUnknownKeys = true }
+
     fun getCurrentUserId(): String? = client.auth.currentUserOrNull()?.id
 
     suspend fun fetchPosts(
@@ -140,6 +140,26 @@ class DiscussionRepository {
         return json.decodeFromString<OkAckDto>(response.data).ok
     }
 
+    suspend fun createComment(
+        postId: String,
+        body: String
+    ): CommentDto {
+        val params = buildJsonObject {
+            put("p_post_id", postId)
+            put("p_body", body)
+        }
+        val response = client.postgrest.rpc("create_comment", params)
+        return json.decodeFromString<CommentDto>(response.data)
+    }
+
+    suspend fun deleteComment(commentId: String): Boolean {
+        val params = buildJsonObject {
+            put("p_comment_id", commentId)
+        }
+        val response = client.postgrest.rpc("delete_comment", params)
+        return json.decodeFromString<OkAckDto>(response.data).ok
+    }
+
     private suspend fun fetchPublicProfiles(userIds: List<String>): Map<String, ProfileDto> {
         if (userIds.isEmpty()) return emptyMap()
         return try {
@@ -155,6 +175,5 @@ class DiscussionRepository {
         } catch (_: Exception) {
             emptyMap()
         }
-
     }
 }
