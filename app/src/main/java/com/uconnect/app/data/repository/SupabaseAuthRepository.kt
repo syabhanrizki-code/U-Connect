@@ -1,4 +1,3 @@
-
 package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
@@ -37,5 +36,9 @@ class SupabaseAuthRepository : AuthRepository {
 
     override suspend fun logout() {
         client.auth.signOut()
+    }
+
+    override fun hasSession(): Boolean {
+        return client.auth.currentSessionOrNull() != null
     }
 }
