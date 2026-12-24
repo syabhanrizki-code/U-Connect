@@ -9,6 +9,7 @@ import com.uconnect.app.presentation.screens.discussion.DiscussionCommentItemUi
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedItemUi
 import com.uconnect.app.presentation.screens.discussion.ForumCategories
+import com.uconnect.app.presentation.screens.discussion.ReportTarget
 import io.github.jan.supabase.exceptions.RestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -144,6 +145,230 @@ class DiscussionDetailViewModel(
     fun clearDeleteError() {
         val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
         _uiState.value = current.copy(deletePostError = null)
+    }
+
+    fun updateCommentDraft(next: String) {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(
+            commentDraft = next,
+            commentError = null
+        )
+    }
+
+    fun submitComment() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        if (current.isSubmittingComment) return
+
+        val trimmed = current.commentDraft.trim()
+        val validationError = when {
+            trimmed.isEmpty() -> "Komentar tidak boleh kosong."
+            trimmed.length > 1000 -> "Komentar maksimal 1000 karakter (saat ini ${trimmed.length})."
+            else -> null
+        }
+        if (validationError != null) {
+            _uiState.value = current.copy(commentError = validationError)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = current.copy(
+                isSubmittingComment = true,
+                commentError = null,
+                commentActionMessage = null
+            )
+            try {
+                val created = repository.createComment(postId = postId, body = trimmed)
+                val currentUserId = repository.getCurrentUserId()
+                val refreshed = runCatching {
+                    repository.fetchComments(postId = postId, limit = pageSize, offset = 0)
+                }.getOrNull()
+
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                if (refreshed != null) {
+                    commentOffset = refreshed.size
+                    _uiState.value = latest.copy(
+                        commentDraft = "",
+                        commentError = null,
+                        isSubmittingComment = false,
+                        comments = refreshed.map { it.toCommentUi(currentUserId) },
+                        hasMoreComments = refreshed.size >= pageSize,
+                        commentActionMessage = "Komentar ditambahkan"
+                    )
+                } else {
+                    val fallbackItem = DiscussionCommentItemUi(
+                        id = created.id,
+                        authorId = created.authorId,
+                        authorName = "Anda",
+                        timestampLabel = "Baru saja",
+                        body = created.body,
+                        isOwnComment = true
+                    )
+                    _uiState.value = latest.copy(
+                        commentDraft = "",
+                        commentError = null,
+                        isSubmittingComment = false,
+                        comments = (latest.comments + fallbackItem).distinctBy { it.id },
+                        commentActionMessage = "Komentar ditambahkan"
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                val msg = when {
+                    e is RestException && (e.statusCode == 400 || e.message.orEmpty().contains("INVALID_INPUT")) ->
+                        "Komentar tidak valid (1–1000 karakter)."
+                    e is RestException && (e.statusCode == 404 || e.message.orEmpty().contains("NOT_AVAILABLE")) ->
+                        "Postingan sudah dihapus atau tidak tersedia."
+                    e is RestException && e.statusCode == 403 ->
+                        "Akun tidak memiliki izin berkomentar."
+                    else -> "Koneksi terputus. Periksa daftar komentar sebelum mengirim ulang."
+                }
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(
+                    isSubmittingComment = false,
+                    commentError = msg
+                )
+            }
+        }
+    }
+
+    fun deleteComment(commentId: String) {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        if (current.deletingCommentId != null) return
+
+        viewModelScope.launch {
+            _uiState.value = current.copy(deletingCommentId = commentId, commentActionMessage = null)
+            try {
+                repository.deleteComment(commentId)
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(
+                    deletingCommentId = null,
+                    comments = latest.comments.filterNot { it.id == commentId },
+                    commentActionMessage = "Komentar dihapus"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                val msg = when {
+                    e is RestException && e.statusCode == 403 -> "Anda hanya dapat menghapus komentar sendiri."
+                    e is RestException && e.statusCode == 404 -> "Komentar sudah tidak tersedia."
+                    else -> "Gagal menghapus komentar."
+                }
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(
+                    deletingCommentId = null,
+                    commentActionMessage = msg
+                )
+            }
+        }
+    }
+
+    fun clearCommentActionMessage() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(commentActionMessage = null)
+    }
+
+    fun openReportPost() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(
+            reportTarget = ReportTarget.Post(postId),
+            reportReason = "",
+            reportReasonError = null,
+            reportSubmitError = null
+        )
+    }
+
+    fun openReportComment(commentId: String) {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(
+            reportTarget = ReportTarget.Comment(commentId),
+            reportReason = "",
+            reportReasonError = null,
+            reportSubmitError = null
+        )
+    }
+
+    fun updateReportReason(next: String) {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(
+            reportReason = next,
+            reportReasonError = null,
+            reportSubmitError = null
+        )
+    }
+
+    fun dismissReportSheet() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        if (current.isSubmittingReport) return
+        _uiState.value = current.copy(
+            reportTarget = null,
+            reportReason = "",
+            reportReasonError = null,
+            reportSubmitError = null
+        )
+    }
+
+    fun submitReport() {
+        val current = _uiState.value as? DiscussionDetailUiState.Loaded ?: return
+        val target = current.reportTarget ?: return
+        if (current.isSubmittingReport) return
+
+        val trimmed = current.reportReason.trim()
+        val validationError = when {
+            trimmed.isEmpty() -> "Alasan laporan wajib diisi."
+            trimmed.length > 500 -> "Alasan laporan maksimal 500 karakter (saat ini ${trimmed.length})."
+            else -> null
+        }
+        if (validationError != null) {
+            _uiState.value = current.copy(reportReasonError = validationError)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = current.copy(
+                isSubmittingReport = true,
+                reportReasonError = null,
+                reportSubmitError = null
+            )
+            try {
+                val postTarget = (target as? ReportTarget.Post)?.postId
+                val commentTarget = (target as? ReportTarget.Comment)?.commentId
+                repository.createReport(
+                    postId = postTarget,
+                    commentId = commentTarget,
+                    reason = trimmed
+                )
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(
+                    reportTarget = null,
+                    reportReason = "",
+                    reportReasonError = null,
+                    isSubmittingReport = false,
+                    reportSubmitError = null,
+                    commentActionMessage = "Laporan berhasil dikirim"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                val msg = when {
+                    e is RestException && (e.statusCode == 400 || e.message.orEmpty().contains("INVALID_INPUT")) ->
+                        "Alasan atau target laporan tidak valid."
+                    e is RestException && (e.statusCode == 404 || e.message.orEmpty().contains("NOT_AVAILABLE")) ->
+                        "Konten target sudah dihapus atau tidak tersedia."
+                    e is RestException && e.statusCode == 403 ->
+                        "Akun tidak memiliki izin mengirim laporan."
+                    else -> "Koneksi terputus saat mengirim laporan. Pastikan tidak mengirim laporan ganda sebelum memeriksa."
+                }
+                val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(
+                    isSubmittingReport = false,
+                    reportSubmitError = msg
+                )
+            }
+        }
     }
 
     private fun handleGateError(e: Exception) {

@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -23,8 +26,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +59,7 @@ import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
 import com.uconnect.app.core.components.UserAvatar
+import com.uconnect.app.core.theme.UConnectElevation
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.core.theme.UConnectTheme
 import kotlinx.coroutines.launch
@@ -67,15 +74,22 @@ fun DiscussionDetailScreen(
     onEditPostClick: ((String) -> Unit)? = null,
     onConfirmDeletePost: (() -> Unit)? = null,
     onDismissDeleteError: (() -> Unit)? = null,
-    onReportPostClick: ((String) -> Unit)? = null,
-    onDeleteCommentClick: ((String) -> Unit)? = null,
+    onReportPostClick: (() -> Unit)? = null,
+    onCommentDraftChange: ((String) -> Unit)? = null,
+    onSubmitComment: (() -> Unit)? = null,
+    onConfirmDeleteComment: ((String) -> Unit)? = null,
+    onDismissCommentActionMessage: (() -> Unit)? = null,
     onReportCommentClick: ((String) -> Unit)? = null,
+    onReportReasonChange: ((String) -> Unit)? = null,
+    onSubmitReport: (() -> Unit)? = null,
+    onDismissReportSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var commentIdToDelete by remember { mutableStateOf<String?>(null) }
 
     val showPendingFeatureMessage: (String) -> Unit = { msg ->
         scope.launch {
@@ -89,6 +103,14 @@ fun DiscussionDetailScreen(
         if (err != null) {
             snackbarHostState.showSnackbar(err)
             onDismissDeleteError?.invoke()
+        }
+    }
+
+    LaunchedEffect(loadedState?.commentActionMessage) {
+        val msg = loadedState?.commentActionMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            onDismissCommentActionMessage?.invoke()
         }
     }
 
@@ -131,8 +153,143 @@ fun DiscussionDetailScreen(
         )
     }
 
+    val activeDeleteCommentId = commentIdToDelete
+    if (activeDeleteCommentId != null && loadedState != null) {
+        AlertDialog(
+            onDismissRequest = { commentIdToDelete = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Hapus komentar?") },
+            text = { Text("Komentar Anda akan dihapus dari diskusi ini.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        commentIdToDelete = null
+                        onConfirmDeleteComment?.invoke(activeDeleteCommentId)
+                    }
+                ) {
+                    Text(
+                        text = "Hapus",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { commentIdToDelete = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (loadedState?.reportTarget != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (!loadedState.isSubmittingReport) {
+                    onDismissReportSheet?.invoke()
+                }
+            },
+            sheetState = sheetState,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = UConnectSpacing.xl)
+                    .padding(bottom = UConnectSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+            ) {
+                Text(
+                    text = "Laporkan Konten",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Laporan akan ditinjau oleh admin UIKA secara rahasia.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)) {
+                    Text(
+                        text = "Alasan Laporan",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedTextField(
+                        value = loadedState.reportReason,
+                        onValueChange = { onReportReasonChange?.invoke(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !loadedState.isSubmittingReport,
+                        singleLine = false,
+                        minLines = 3,
+                        maxLines = 6,
+                        isError = loadedState.reportReasonError != null,
+                        shape = MaterialTheme.shapes.extraSmall,
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_flag),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        placeholder = {
+                            Text("Jelaskan alasan laporan (misal: konten tidak sesuai)...")
+                        },
+                        supportingText = {
+                            val count = loadedState.reportReason.trim().length
+                            Text(
+                                text = loadedState.reportReasonError
+                                    ?: "$count/500 karakter (1–500 karakter wajib diisi)"
+                            )
+                        }
+                    )
+                }
+
+                if (loadedState.reportSubmitError != null) {
+                    ErrorState(
+                        title = "Gagal mengirim laporan",
+                        message = loadedState.reportSubmitError
+                    )
+                }
+
+                Button(
+                    onClick = { onSubmitReport?.invoke() },
+                    enabled = !loadedState.isSubmittingReport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    if (loadedState.isSubmittingReport) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Kirim Laporan")
+                    }
+                }
+
+                TextButton(
+                    onClick = { onDismissReportSheet?.invoke() },
+                    enabled = !loadedState.isSubmittingReport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Batal")
+                }
+            }
+        }
+    }
+
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -215,7 +372,7 @@ fun DiscussionDetailScreen(
                                             onClick = {
                                                 menuExpanded = false
                                                 if (onReportPostClick != null) {
-                                                    onReportPostClick(loadedState.post.id)
+                                                    onReportPostClick()
                                                 } else {
                                                     showPendingFeatureMessage("Fitur laporkan konten tersedia di WP-13")
                                                 }
@@ -228,6 +385,72 @@ fun DiscussionDetailScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (loadedState != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = UConnectElevation.level1,
+                    shadowElevation = UConnectElevation.level2
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = UConnectSpacing.lg, vertical = UConnectSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
+                    ) {
+                        Text(
+                            text = "Tulis Komentar",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            OutlinedTextField(
+                                value = loadedState.commentDraft,
+                                onValueChange = { onCommentDraftChange?.invoke(it) },
+                                modifier = Modifier.weight(1f),
+                                enabled = !loadedState.isSubmittingComment,
+                                singleLine = false,
+                                minLines = 1,
+                                maxLines = 4,
+                                isError = loadedState.commentError != null,
+                                shape = MaterialTheme.shapes.extraSmall,
+                                placeholder = { Text("Tulis balasan Anda...") }
+                            )
+                            Button(
+                                onClick = { onSubmitComment?.invoke() },
+                                enabled = !loadedState.isSubmittingComment &&
+                                        loadedState.commentDraft.trim().isNotEmpty(),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                if (loadedState.isSubmittingComment) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text("Kirim")
+                                }
+                            }
+                        }
+                        Text(
+                            text = loadedState.commentError ?: "Maks. 1000 karakter (1 tingkat)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (loadedState.commentError != null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         LazyColumn(
@@ -314,10 +537,8 @@ fun DiscussionDetailScreen(
                                     body = comment.body,
                                     isOwnComment = comment.isOwnComment,
                                     onDeleteClick = {
-                                        if (onDeleteCommentClick != null) {
-                                            onDeleteCommentClick(comment.id)
-                                        } else {
-                                            showPendingFeatureMessage("Hapus komentar tersedia di WP-12")
+                                        if (uiState.deletingCommentId == null) {
+                                            commentIdToDelete = comment.id
                                         }
                                     },
                                     onReportClick = {
@@ -470,12 +691,28 @@ private fun DiscussionDetailLoadedPreview() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Unavailable")
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Report Sheet")
 @Composable
-private fun DiscussionDetailUnavailablePreview() {
+private fun DiscussionDetailReportSheetPreview() {
     UConnectTheme {
         DiscussionDetailScreen(
-            uiState = DiscussionDetailUiState.Unavailable,
+            uiState = DiscussionDetailUiState.Loaded(
+                post = DiscussionFeedItemUi(
+                    id = "1",
+                    authorId = "u2",
+                    authorName = "Nadia Putri",
+                    authorSubtitle = "Manajemen",
+                    timestampLabel = "1 jam lalu",
+                    categoryRaw = "campus_information",
+                    categoryLabel = "Info Kampus",
+                    title = "Info Jadwal UKT",
+                    body = "Contoh postingan pengguna lain."
+                ),
+                isOwnPost = false,
+                comments = emptyList(),
+                reportTarget = ReportTarget.Post("1"),
+                reportReason = "Konten mengandung informasi menyesatkan"
+            ),
             onBack = {},
             onRetry = {},
             onLoadMoreComments = {}

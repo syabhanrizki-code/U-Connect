@@ -39,6 +39,11 @@ data class DiscussionCommentItemUi(
     val isOwnComment: Boolean
 )
 
+sealed interface ReportTarget {
+    data class Post(val postId: String) : ReportTarget
+    data class Comment(val commentId: String) : ReportTarget
+}
+
 data class DiscussionFeedUiState(
     val selectedCategory: String? = null,
     val isLoading: Boolean = true,
@@ -62,6 +67,16 @@ sealed interface DiscussionDetailUiState {
         val commentsErrorMessage: String? = null,
         val isDeletingPost: Boolean = false,
         val deletePostError: String? = null,
-        val isPostDeleted: Boolean = false
+        val isPostDeleted: Boolean = false,
+        val commentDraft: String = "",
+        val commentError: String? = null,
+        val isSubmittingComment: Boolean = false,
+        val deletingCommentId: String? = null,
+        val commentActionMessage: String? = null,
+        val reportTarget: ReportTarget? = null,
+        val reportReason: String = "",
+        val reportReasonError: String? = null,
+        val isSubmittingReport: Boolean = false,
+        val reportSubmitError: String? = null
     ) : DiscussionDetailUiState
 }
