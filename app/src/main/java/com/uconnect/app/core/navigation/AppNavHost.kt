@@ -471,10 +471,19 @@ fun AppNavHost(gate: Gate? = null) {
                 onDismissDeleteError = {
                     detailViewModel.clearDeleteError()
                 },
+                onReportPostClick = {
+                    detailViewModel.openReportPost()
+                },
                 onCommentDraftChange = { detailViewModel.updateCommentDraft(it) },
                 onSubmitComment = { detailViewModel.submitComment() },
                 onConfirmDeleteComment = { detailViewModel.deleteComment(it) },
-                onDismissCommentActionMessage = { detailViewModel.clearCommentActionMessage() }
+                onDismissCommentActionMessage = { detailViewModel.clearCommentActionMessage() },
+                onReportCommentClick = { commentId ->
+                    detailViewModel.openReportComment(commentId)
+                },
+                onReportReasonChange = { detailViewModel.updateReportReason(it) },
+                onSubmitReport = { detailViewModel.submitReport() },
+                onDismissReportSheet = { detailViewModel.dismissReportSheet() }
             )
         }
 

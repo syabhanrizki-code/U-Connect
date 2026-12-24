@@ -5,12 +5,14 @@ import com.uconnect.app.data.model.CommentDto
 import com.uconnect.app.data.model.OkAckDto
 import com.uconnect.app.data.model.PostDto
 import com.uconnect.app.data.model.ProfileDto
+import com.uconnect.app.data.model.ReportAckDto
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -158,6 +160,23 @@ class DiscussionRepository {
         }
         val response = client.postgrest.rpc("delete_comment", params)
         return json.decodeFromString<OkAckDto>(response.data).ok
+    }
+
+    suspend fun createReport(
+        postId: String?,
+        commentId: String?,
+        reason: String
+    ): ReportAckDto {
+        require((postId != null) xor (commentId != null)) {
+            "Tepat satu target laporan harus diisi."
+        }
+        val params = buildJsonObject {
+            if (postId != null) put("p_post_id", postId) else put("p_post_id", JsonNull)
+            if (commentId != null) put("p_comment_id", commentId) else put("p_comment_id", JsonNull)
+            put("p_reason", reason)
+        }
+        val response = client.postgrest.rpc("create_report", params)
+        return json.decodeFromString<ReportAckDto>(response.data)
     }
 
     private suspend fun fetchPublicProfiles(userIds: List<String>): Map<String, ProfileDto> {
