@@ -449,6 +449,12 @@ class ActivityFormViewModel(
                     "Akun belum aktif."
                 e.statusCode == 403 || msg.contains("FORBIDDEN") ->
                     "Anda tidak memiliki izin untuk aksi ini."
+                e.statusCode == 404 && (
+                    _uiState.value.mode == ActivityFormMode.CREATE ||
+                        msg.contains("PGRST202") ||
+                        msg.contains("Could not find the function")
+                ) ->
+                    "Layanan buat kegiatan belum aktif di server (RPC create_activity belum diterapkan)."
                 e.statusCode == 404 || msg.contains("NOT_AVAILABLE") ->
                     "Kegiatan sudah tidak tersedia."
                 e.statusCode == 409 || msg.contains("ACTIVITY_CLOSED") ->
