@@ -718,6 +718,122 @@
           }
         },
         {
+          "name": "WP-11 Create Post Title Enter (Invalid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Whitespace-only title returns HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_title\": \"\\n\",\n  \"p_body\": \"Isi diskusi uji\",\n  \"p_category\": \"general\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Create Post Body Tab (Invalid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Whitespace-only body returns HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_title\": \"Judul Uji\",\n  \"p_body\": \"\\t\",\n  \"p_category\": \"general\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_post"
+              ]
+            }
+          }
+        },
+        {
           "name": "WP-11 Edit Post",
           "event": [
             {
@@ -760,6 +876,122 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_title\": \"Judul Uji Diperbarui\",\n  \"p_body\": \"Isi diskusi yang sudah diperbarui\",\n  \"p_category\": \"qa\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/edit_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "edit_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Edit Post Title Tab (Invalid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Whitespace-only title returns HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_title\": \"\\t\",\n  \"p_body\": \"Isi diskusi uji\",\n  \"p_category\": \"general\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/edit_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "edit_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Edit Post Body Enter (Invalid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Whitespace-only body returns HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_title\": \"Judul Uji\",\n  \"p_body\": \"\\n\",\n  \"p_category\": \"general\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

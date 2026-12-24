@@ -14,8 +14,8 @@ DECLARE
   v_uid       uuid := (SELECT auth.uid());
   v_status    text;
   v_confirmed boolean;
-  v_title     text := btrim(p_title);
-  v_body      text := btrim(p_body);
+  v_title     text := regexp_replace(p_title, '^\s+|\s+$', '', 'g');
+  v_body      text := regexp_replace(p_body, '^\s+|\s+$', '', 'g');
   v_category  text := btrim(p_category);
   v_result    jsonb;
 BEGIN
@@ -86,8 +86,8 @@ DECLARE
   v_confirmed boolean;
   v_author_id uuid;
   v_post_status text;
-  v_title     text := btrim(p_title);
-  v_body      text := btrim(p_body);
+  v_title     text := regexp_replace(p_title, '^\s+|\s+$', '', 'g');
+  v_body      text := regexp_replace(p_body, '^\s+|\s+$', '', 'g');
   v_category  text := btrim(p_category);
   v_result    jsonb;
 BEGIN
