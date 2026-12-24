@@ -1,3 +1,5 @@
+-- 004d (WP-08, ACT-05..06): join_activity and leave_activity.
+-- Lock order: actor account -> target activity.
 BEGIN;
 
 CREATE FUNCTION public.join_activity(p_activity_id uuid)
