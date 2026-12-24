@@ -654,6 +654,27 @@
         },
         {
           "name": "WP-11 Create Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Post DTO and save POST_ID\", () => {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.id).to.be.a(\"string\");",
+                  "  pm.expect(data.author_id).to.be.a(\"string\");",
+                  "  pm.expect(data.title).to.eql(\"Judul Uji\");",
+                  "  pm.expect(data.body).to.eql(\"Isi diskusi uji\");",
+                  "  pm.expect(data.category).to.eql(\"general\");",
+                  "  pm.expect(data.status).to.eql(\"visible\");",
+                  "  pm.environment.set(\"POST_ID\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -692,6 +713,185 @@
                 "v1",
                 "rpc",
                 "create_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Edit Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Updated Post DTO\", () => {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.id).to.eql(pm.environment.get(\"POST_ID\"));",
+                  "  pm.expect(data.title).to.eql(\"Judul Uji Diperbarui\");",
+                  "  pm.expect(data.body).to.eql(\"Isi diskusi yang sudah diperbarui\");",
+                  "  pm.expect(data.category).to.eql(\"qa\");",
+                  "  pm.expect(data.status).to.eql(\"visible\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_title\": \"Judul Uji Diperbarui\",\n  \"p_body\": \"Isi diskusi yang sudah diperbarui\",\n  \"p_category\": \"qa\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/edit_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "edit_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Edit Other User Post (Denied)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Non-owner cannot edit\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Domain error\", () => {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_B}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_title\": \"Tidak boleh diubah\",\n  \"p_body\": \"Percobaan akun lain\",\n  \"p_category\": \"general\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/edit_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "edit_post"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-11 Delete Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Delete acknowledgement\", () => {",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/delete_post",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "delete_post"
               ]
             }
           }
