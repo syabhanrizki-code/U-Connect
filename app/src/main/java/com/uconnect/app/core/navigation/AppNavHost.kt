@@ -1,4 +1,3 @@
-
 package com.uconnect.app.core.navigation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,24 +18,40 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.uconnect.app.data.repository.DiscussionRepository
+import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
-import com.uconnect.app.presentation.screens.home.HomeMockData
+import com.uconnect.app.presentation.screens.discussion.CreateEditPostScreen
+import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
+import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
+import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
+import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModel
+import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModelFactory
+import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModel
+import com.uconnect.app.presentation.viewmodel.DiscussionFeedViewModelFactory
+import com.uconnect.app.presentation.viewmodel.HomeViewModel
+import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
+import com.uconnect.app.presentation.viewmodel.PostEditorViewModel
+import com.uconnect.app.presentation.viewmodel.PostEditorViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -51,6 +66,11 @@ private object Routes {
     const val ACTIVITY = "activity"
     const val DISCUSSION = "discussion"
     const val PROFILE = "profile"
+    const val NOTIFICATION = "notification"
+    const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
+    const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
+    const val CREATE_POST = "create_post"
+    const val EDIT_POST = "edit_post/{postId}"
 }
 
 private data class TabItem(
@@ -71,7 +91,7 @@ fun AppNavHost(gate: Gate? = null) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
 
-    val authRepository = androidx.compose.runtime.remember {
+    val authRepository = remember {
         SupabaseAuthRepository()
     }
 
@@ -236,35 +256,54 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // HOME
-        composable(Routes.HOME) {
+        // HOME (WP-04 Live)
+        composable(Routes.HOME) { backStackEntry ->
+            val homeRepository = remember { HomeRepository() }
+            val homeViewModel: HomeViewModel = viewModel(
+                factory = HomeViewModelFactory(homeRepository)
+            )
+            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by homeViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshHome by backStackEntry.savedStateHandle
+                .getStateFlow("forum_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshHome) {
+                if (shouldRefreshHome) {
+                    homeViewModel.loadHome()
+                    backStackEntry.savedStateHandle["forum_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
             HomeScreen(
-                uiState = HomeMockData.loadedState,
-
+                uiState = homeUiState,
                 onNotificationClick = {
-                    navigateToTab(navController, Routes.ACTIVITY)
+                    navController.navigate(Routes.NOTIFICATION)
                 },
-
                 onSeeAllActivitiesClick = {
                     navigateToTab(navController, Routes.ACTIVITY)
                 },
-
-                onActivityClick = {
-                    navigateToTab(navController, Routes.ACTIVITY)
+                onActivityClick = { activityId ->
+                    navController.navigate("activity_detail/$activityId")
                 },
-
-                onRetryActivities = {},
-
+                onRetryActivities = {
+                    homeViewModel.retryActivities()
+                },
                 onSeeAllDiscussionsClick = {
                     navigateToTab(navController, Routes.DISCUSSION)
                 },
-
-                onDiscussionClick = {
-                    navigateToTab(navController, Routes.DISCUSSION)
+                onDiscussionClick = { postId ->
+                    navController.navigate("discussion_detail/$postId")
                 },
-
-                onRetryDiscussions = {},
-
+                onRetryDiscussions = {
+                    homeViewModel.retryDiscussions()
+                },
                 onTabSelected = { index ->
                     val destination = when (index) {
                         0 -> Routes.HOME
@@ -273,7 +312,6 @@ fun AppNavHost(gate: Gate? = null) {
                         3 -> Routes.PROFILE
                         else -> Routes.HOME
                     }
-
                     navigateToTab(navController, destination)
                 }
             )
@@ -289,12 +327,57 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // DISCUSSION
-        composable(Routes.DISCUSSION) {
-            MainTabScreen(
-                selectedRoute = Routes.DISCUSSION,
-                onTabSelected = { route ->
-                    navigateToTab(navController, route)
+        // DISCUSSION (UI-10 Live)
+        composable(Routes.DISCUSSION) { backStackEntry ->
+            val discussionRepository = remember { DiscussionRepository() }
+            val feedViewModel: DiscussionFeedViewModel = viewModel(
+                factory = DiscussionFeedViewModelFactory(discussionRepository)
+            )
+            val feedUiState by feedViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by feedViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshForum by backStackEntry.savedStateHandle
+                .getStateFlow("forum_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshForum) {
+                if (shouldRefreshForum) {
+                    feedViewModel.refresh()
+                    backStackEntry.savedStateHandle["forum_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            DiscussionFeedScreen(
+                uiState = feedUiState,
+                onCategorySelected = { category ->
+                    feedViewModel.selectCategory(category)
+                },
+                onPostClick = { postId ->
+                    navController.navigate("discussion_detail/$postId")
+                },
+                onCreatePostClick = {
+                    navController.navigate(Routes.CREATE_POST)
+                },
+                onRetry = {
+                    feedViewModel.refresh()
+                },
+                onLoadMore = {
+                    feedViewModel.loadMore()
+                },
+                onTabSelected = { index ->
+                    val destination = when (index) {
+                        0 -> Routes.HOME
+                        1 -> Routes.ACTIVITY
+                        2 -> Routes.DISCUSSION
+                        3 -> Routes.PROFILE
+                        else -> Routes.DISCUSSION
+                    }
+                    navigateToTab(navController, destination)
                 }
             )
         }
@@ -307,6 +390,178 @@ fun AppNavHost(gate: Gate? = null) {
                     navigateToTab(navController, route)
                 },
                 onLogout = onLogout
+            )
+        }
+
+        // PLACEHOLDER NOTIFICATION & ACTIVITY DETAIL
+        composable(Routes.NOTIFICATION) {
+            PlaceholderDetailScreen(
+                title = "Notifikasi (UI-13)",
+                subtitle = "Menunggu integrasi WP-15",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.ACTIVITY_DETAIL,
+            arguments = listOf(navArgument("activityId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val activityId = backStackEntry.arguments?.getString("activityId").orEmpty()
+            PlaceholderDetailScreen(
+                title = "Detail Aktivitas (UI-06)",
+                subtitle = "ID: $activityId",
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // DISCUSSION DETAIL (UI-11 Live + Delete Post WP-11)
+        composable(
+            route = Routes.DISCUSSION_DETAIL,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val postId = backStackEntry.arguments?.getString("postId").orEmpty()
+            val discussionRepository = remember { DiscussionRepository() }
+            val detailViewModel: DiscussionDetailViewModel = viewModel(
+                factory = DiscussionDetailViewModelFactory(postId, discussionRepository)
+            )
+            val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by detailViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshDetail by backStackEntry.savedStateHandle
+                .getStateFlow("post_detail_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshDetail) {
+                if (shouldRefreshDetail) {
+                    detailViewModel.loadDetail()
+                    backStackEntry.savedStateHandle["post_detail_refresh"] = false
+                }
+            }
+
+            val isPostDeleted = (detailUiState as? DiscussionDetailUiState.Loaded)?.isPostDeleted == true
+            LaunchedEffect(isPostDeleted) {
+                if (isPostDeleted) {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.popBackStack()
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            DiscussionDetailScreen(
+                uiState = detailUiState,
+                onBack = { navController.popBackStack() },
+                onRetry = { detailViewModel.loadDetail() },
+                onLoadMoreComments = { detailViewModel.loadMoreComments() },
+                onEditPostClick = { id ->
+                    navController.navigate("edit_post/$id")
+                },
+                onConfirmDeletePost = {
+                    detailViewModel.deletePost()
+                },
+                onDismissDeleteError = {
+                    detailViewModel.clearDeleteError()
+                }
+            )
+        }
+
+        // CREATE POST (UI-12 Create Mode - WP-11)
+        composable(Routes.CREATE_POST) {
+            val discussionRepository = remember { DiscussionRepository() }
+            val editorViewModel: PostEditorViewModel = viewModel(
+                factory = PostEditorViewModelFactory(postId = null, repository = discussionRepository)
+            )
+            val editorUiState by editorViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by editorViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(editorUiState.savedPostId) {
+                val createdId = editorUiState.savedPostId
+                if (createdId != null) {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.navigate("discussion_detail/$createdId") {
+                        popUpTo(Routes.CREATE_POST) { inclusive = true }
+                    }
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            CreateEditPostScreen(
+                uiState = editorUiState,
+                onCategorySelected = { editorViewModel.selectCategory(it) },
+                onTitleChange = { editorViewModel.updateTitle(it) },
+                onBodyChange = { editorViewModel.updateBody(it) },
+                onSubmit = { editorViewModel.submit() },
+                onRetryLoad = {},
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // EDIT POST (UI-12 Edit Mode - WP-11)
+        composable(
+            route = Routes.EDIT_POST,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val postId = backStackEntry.arguments?.getString("postId").orEmpty()
+            val discussionRepository = remember { DiscussionRepository() }
+            val editorViewModel: PostEditorViewModel = viewModel(
+                factory = PostEditorViewModelFactory(postId = postId, repository = discussionRepository)
+            )
+            val editorUiState by editorViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by editorViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(editorUiState.savedPostId) {
+                if (editorUiState.savedPostId != null) {
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set("post_detail_refresh", true)
+                    runCatching {
+                        navController.getBackStackEntry(Routes.DISCUSSION)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.popBackStack()
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            CreateEditPostScreen(
+                uiState = editorUiState,
+                onCategorySelected = { editorViewModel.selectCategory(it) },
+                onTitleChange = { editorViewModel.updateTitle(it) },
+                onBodyChange = { editorViewModel.updateBody(it) },
+                onSubmit = { editorViewModel.submit() },
+                onRetryLoad = { editorViewModel.loadPostForEdit() },
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }
@@ -468,6 +723,38 @@ private fun OnboardingPlaceholderScreen(
 
             TextButton(onClick = onLogout) {
                 Text("Keluar")
+            }
+        }
+    }
+}
+
+// PLACEHOLDER DETAIL / NOTIFICATION
+@Composable
+private fun PlaceholderDetailScreen(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Button(onClick = onBack) {
+                Text("Kembali")
             }
         }
     }

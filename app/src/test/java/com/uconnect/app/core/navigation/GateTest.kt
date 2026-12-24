@@ -1,4 +1,3 @@
-
 package com.uconnect.app.core.navigation
 
 import org.junit.Assert.assertEquals
@@ -22,17 +21,17 @@ class GateTest {
     }
 
     @Test
-    fun restrictedAccount_returnsBlocked() {
-        assertEquals(Gate.BLOCKED, gate(true, "restricted"))
+    fun restrictedAccount_returnsRestricted() {
+        assertEquals(Gate.RESTRICTED, gate(true, "restricted"))
     }
 
     @Test
-    fun rejectedAccount_returnsBlocked() {
-        assertEquals(Gate.BLOCKED, gate(true, "rejected"))
+    fun rejectedAccount_returnsRejected() {
+        assertEquals(Gate.REJECTED, gate(true, "rejected"))
     }
 
     @Test
-    fun unknownStatus_returnsBlocked() {
-        assertEquals(Gate.BLOCKED, gate(true, "unknown"))
+    fun unknownStatus_returnsRestricted() {
+        assertEquals(Gate.RESTRICTED, gate(true, "unknown"))
     }
 }
