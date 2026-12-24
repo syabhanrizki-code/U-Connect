@@ -449,6 +449,8 @@ class ActivityFormViewModel(
                     "Akun belum aktif."
                 e.statusCode == 403 || msg.contains("FORBIDDEN") ->
                     "Anda tidak memiliki izin untuk aksi ini."
+                e.statusCode == 404 && (msg.contains("PGRST202") || msg.contains("Could not find the function")) ->
+                    "Layanan kegiatan belum tersedia di server (RPC belum aktif)."
                 e.statusCode == 404 || msg.contains("NOT_AVAILABLE") ->
                     "Kegiatan sudah tidak tersedia."
                 e.statusCode == 409 || msg.contains("ACTIVITY_CLOSED") ->
