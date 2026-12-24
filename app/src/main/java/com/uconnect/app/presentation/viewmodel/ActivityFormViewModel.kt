@@ -2,15 +2,20 @@ package com.uconnect.app.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uconnect.app.data.repository.ActivityRepository
+import com.uconnect.app.data.repository.AuthRepository
+import io.github.jan.supabase.exceptions.RestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.net.SocketTimeoutException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -62,6 +67,8 @@ data class ActivityFormUiState(
     val mode: ActivityFormMode = ActivityFormMode.CREATE,
     val activityId: String? = null,
     val isOrganizer: Boolean = false,
+    val isLoadingInitial: Boolean = false,
+    val initialLoadError: String? = null,
     val title: String = "",
     val description: String = "",
     val location: String = "",
@@ -74,6 +81,7 @@ data class ActivityFormUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
+    val savedActivityId: String? = null,
     val isTimeoutWarning: Boolean = false
 )
 
@@ -97,6 +105,16 @@ object ActivityFormValidator {
             ZonedDateTime.of(date, time, WIB_ZONE)
                 .toOffsetDateTime()
                 .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    /** Konversi ISO 8601 server menjadi pasangan (YYYY-MM-DD, HH:mm) dalam zona WIB. */
+    fun fromIsoToWib(isoStr: String): Pair<String, String>? {
+        return try {
+            val wib = OffsetDateTime.parse(isoStr).atZoneSameInstant(WIB_ZONE)
+            wib.toLocalDate().format(DATE_FORMATTER) to wib.toLocalTime().format(TIME_FORMATTER)
         } catch (_: DateTimeParseException) {
             null
         }
@@ -140,12 +158,12 @@ object ActivityFormValidator {
 
         val startIso = toWibIso8601(state.startDateWib, state.startTimeWib)
             ?: return Result.failure(
-                IllegalArgumentException("Format waktu mulai tidak valid. Gunakan YYYY-MM-DD dan HH:mm (WIB).")
+                IllegalArgumentException("Waktu mulai belum dipilih atau format tidak valid (WIB).")
             )
 
         val endIso = toWibIso8601(state.endDateWib, state.endTimeWib)
             ?: return Result.failure(
-                IllegalArgumentException("Format waktu selesai tidak valid. Gunakan YYYY-MM-DD dan HH:mm (WIB).")
+                IllegalArgumentException("Waktu selesai belum dipilih atau format tidak valid (WIB).")
             )
 
         val startInstant = ZonedDateTime.parse(startIso).toInstant()
@@ -180,8 +198,10 @@ object ActivityFormValidator {
 
 class ActivityFormViewModel(
     initialMode: ActivityFormMode = ActivityFormMode.CREATE,
-    activityId: String? = null,
-    isOrganizer: Boolean = false
+    private val activityId: String? = null,
+    isOrganizer: Boolean = false,
+    private val authRepository: AuthRepository? = null,
+    private val activityRepository: ActivityRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -192,6 +212,100 @@ class ActivityFormViewModel(
         )
     )
     val uiState: StateFlow<ActivityFormUiState> = _uiState.asStateFlow()
+
+    private val _requireStatusGate = MutableStateFlow(false)
+    val requireStatusGate: StateFlow<Boolean> = _requireStatusGate.asStateFlow()
+
+    private var cachedServerNow: Instant? = null
+
+    init {
+        if (authRepository != null || (initialMode == ActivityFormMode.EDIT && activityId != null)) {
+            loadInitialData()
+        }
+    }
+
+    fun loadInitialData() {
+        val current = _uiState.value
+        if (current.isLoadingInitial) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingInitial = true, initialLoadError = null) }
+            try {
+                val me = authRepository?.getMe()
+                if (me != null) {
+                    cachedServerNow = runCatching { OffsetDateTime.parse(me.serverNow).toInstant() }.getOrNull()
+                    if (!me.emailConfirmed || !me.status.equals("active", ignoreCase = true)) {
+                        _requireStatusGate.value = true
+                        _uiState.update { it.copy(isLoadingInitial = false) }
+                        return@launch
+                    }
+                }
+                val organizer = me?.role.equals("organizer", ignoreCase = true)
+
+                if (current.mode == ActivityFormMode.EDIT && activityId != null && activityRepository != null) {
+                    val activity = activityRepository.fetchActivity(activityId)
+                    if (activity == null) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingInitial = false,
+                                initialLoadError = "Kegiatan tidak ditemukan atau tidak tersedia."
+                            )
+                        }
+                        return@launch
+                    }
+                    val uid = me?.id ?: activityRepository.currentUserId()
+                    if (uid == null || activity.createdBy != uid) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingInitial = false,
+                                initialLoadError = "Anda tidak memiliki izin mengubah kegiatan ini."
+                            )
+                        }
+                        return@launch
+                    }
+                    val startWib = ActivityFormValidator.fromIsoToWib(activity.startAt)
+                    val endWib = ActivityFormValidator.fromIsoToWib(activity.endAt)
+                    _uiState.update {
+                        it.copy(
+                            isLoadingInitial = false,
+                            isOrganizer = organizer,
+                            title = activity.title,
+                            description = activity.description,
+                            location = activity.location,
+                            type = ActivityTypeOption.fromApi(activity.type),
+                            category = ActivityCategoryOption.fromApi(activity.category),
+                            startDateWib = startWib?.first.orEmpty(),
+                            startTimeWib = startWib?.second.orEmpty(),
+                            endDateWib = endWib?.first.orEmpty(),
+                            endTimeWib = endWib?.second.orEmpty()
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingInitial = false,
+                            isOrganizer = organizer,
+                            type = if (!organizer && it.type == ActivityTypeOption.CAMPUS_EVENT) {
+                                ActivityTypeOption.OPEN_ACTIVITY
+                            } else {
+                                it.type
+                            }
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                _uiState.update {
+                    it.copy(
+                        isLoadingInitial = false,
+                        initialLoadError = "Gagal memuat data awal. Silakan coba lagi."
+                    )
+                }
+            }
+        }
+    }
 
     fun onTitleChange(value: String) {
         _uiState.update { it.copy(title = value, errorMessage = null) }
@@ -233,16 +347,30 @@ class ActivityFormViewModel(
         _uiState.update { it.copy(endTimeWib = value, errorMessage = null) }
     }
 
-    /**
-     * Validasi dan jalankan aksi submit (stub / akan disambungkan ke ActivityRepository
-     * setelah Migration 004 dari Zaki tersedia di dev).
-     */
+    /** Kirim form ke Supabase RPC create_activity / edit_activity melalui [ActivityRepository]. */
+    fun submitToRepository() {
+        val repo = activityRepository ?: return
+        val current = _uiState.value
+        submit(
+            onExecute = { payload ->
+                val result = if (current.mode == ActivityFormMode.CREATE) {
+                    repo.createActivity(payload)
+                } else {
+                    val targetId = requireNotNull(current.activityId) { "ID kegiatan tidak valid." }
+                    repo.editActivity(targetId, payload)
+                }
+                _uiState.update { it.copy(savedActivityId = result.id) }
+            },
+            serverNow = cachedServerNow ?: Instant.now()
+        )
+    }
+
     fun submit(
         onExecute: suspend (ActivityFormPayload) -> Unit,
         serverNow: Instant = Instant.now()
     ) {
         val current = _uiState.value
-        if (current.isSubmitting) return
+        if (current.isSubmitting || current.isLoadingInitial) return
 
         val validation = ActivityFormValidator.validate(current, serverNow)
         val payload = validation.getOrElse { error ->
@@ -280,7 +408,7 @@ class ActivityFormViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: java.net.SocketTimeoutException) {
+            } catch (_: SocketTimeoutException) {
                 // Jangan retry create otomatis; arahkan pengguna refresh daftar terlebih dahulu.
                 _uiState.update {
                     it.copy(
@@ -290,14 +418,45 @@ class ActivityFormViewModel(
                     )
                 }
             } catch (e: Exception) {
+                handleGateError(e)
                 _uiState.update {
                     it.copy(
                         isSubmitting = false,
-                        errorMessage = e.message ?: "Gagal menyimpan kegiatan. Silakan coba lagi."
+                        errorMessage = mapSubmitError(e)
                     )
                 }
             }
         }
+    }
+
+    private fun handleGateError(e: Exception) {
+        if (e is RestException) {
+            val msg = e.message.orEmpty()
+            if (e.statusCode == 401 || msg.contains("ACCOUNT_NOT_ACTIVE") || msg.contains("SESSION_REQUIRED")) {
+                _requireStatusGate.value = true
+            }
+        }
+    }
+
+    private fun mapSubmitError(e: Exception): String {
+        if (e is RestException) {
+            val msg = e.message.orEmpty()
+            return when {
+                e.statusCode == 400 || msg.contains("INVALID_INPUT") ->
+                    "Periksa kembali judul, deskripsi, lokasi, dan rentang waktu (WIB)."
+                e.statusCode == 401 -> "Sesi berakhir. Silakan masuk ulang."
+                e.statusCode == 403 && msg.contains("ACCOUNT_NOT_ACTIVE") ->
+                    "Akun belum aktif."
+                e.statusCode == 403 || msg.contains("FORBIDDEN") ->
+                    "Anda tidak memiliki izin untuk aksi ini."
+                e.statusCode == 404 || msg.contains("NOT_AVAILABLE") ->
+                    "Kegiatan sudah tidak tersedia."
+                e.statusCode == 409 || msg.contains("ACTIVITY_CLOSED") ->
+                    "Kegiatan sudah berakhir atau dibatalkan sehingga tidak dapat diubah."
+                else -> "Terjadi kesalahan server. Periksa daftar aktivitas sebelum mengirim ulang."
+            }
+        }
+        return e.message ?: "Gagal menyimpan kegiatan. Silakan coba lagi."
     }
 
     fun clearMessages() {
