@@ -1,0 +1,95 @@
+package com.uconnect.app.data.repository
+
+import com.uconnect.app.core.config.SupabaseClientProvider
+import com.uconnect.app.data.model.ActivityDto
+import com.uconnect.app.presentation.viewmodel.ActivityFormPayload
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Pembangun parameter RPC create_activity / edit_activity (DOC-04, Migration 004b/004c).
+ * Dipisah sebagai fungsi murni agar dapat diuji tanpa jaringan.
+ */
+object ActivityRpcParams {
+
+    fun forCreate(payload: ActivityFormPayload): JsonObject {
+        val type = requireNotNull(payload.type) {
+            "type wajib diisi saat membuat kegiatan."
+        }
+        return buildJsonObject {
+            put("p_title", payload.title)
+            put("p_description", payload.description)
+            put("p_type", type)
+            put("p_category", payload.category)
+            put("p_start_at", payload.startAtIso)
+            put("p_end_at", payload.endAtIso)
+            put("p_location", payload.location)
+        }
+    }
+
+    /**
+     * edit_activity TIDAK menerima p_type (jenis kegiatan terkunci).
+     * Fungsi ini sengaja tidak pernah menulis kunci p_type, apa pun isi payload.
+     */
+    fun forEdit(activityId: String, payload: ActivityFormPayload): JsonObject {
+        return buildJsonObject {
+            put("p_activity_id", activityId)
+            put("p_title", payload.title)
+            put("p_description", payload.description)
+            put("p_category", payload.category)
+            put("p_start_at", payload.startAtIso)
+            put("p_end_at", payload.endAtIso)
+            put("p_location", payload.location)
+        }
+    }
+}
+
+/**
+ * Akses data kegiatan untuk UI-07. Semua panggilan API hanya lewat Repository.
+ * Tidak ada retry otomatis: pemanggil menentukan sikap saat timeout.
+ */
+interface ActivityRepository {
+    fun currentUserId(): String?
+    suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
+    suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
+    suspend fun fetchActivity(activityId: String): ActivityDto?
+}
+
+class SupabaseActivityRepository : ActivityRepository {
+
+    private val client = SupabaseClientProvider.client
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun currentUserId(): String? = client.auth.currentUserOrNull()?.id
+
+    override suspend fun createActivity(payload: ActivityFormPayload): ActivityDto {
+        val response = client.postgrest.rpc(
+            function = "create_activity",
+            parameters = ActivityRpcParams.forCreate(payload)
+        )
+        return json.decodeFromString<ActivityDto>(response.data)
+    }
+
+    override suspend fun editActivity(
+        activityId: String,
+        payload: ActivityFormPayload
+    ): ActivityDto {
+        val response = client.postgrest.rpc(
+            function = "edit_activity",
+            parameters = ActivityRpcParams.forEdit(activityId, payload)
+        )
+        return json.decodeFromString<ActivityDto>(response.data)
+    }
+
+    /** Hasil `[]` berarti tidak tersedia / hidden (RLS), bukan error. */
+    override suspend fun fetchActivity(activityId: String): ActivityDto? {
+        val response = client.postgrest.from("activities").select {
+            filter { eq("id", activityId) }
+        }
+        return json.decodeFromString<List<ActivityDto>>(response.data).firstOrNull()
+    }
+}
