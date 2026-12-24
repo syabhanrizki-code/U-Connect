@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,12 +74,15 @@ fun DiscussionDetailScreen(
     onEditPostClick: ((String) -> Unit)? = null,
     onConfirmDeletePost: (() -> Unit)? = null,
     onDismissDeleteError: (() -> Unit)? = null,
-    onReportPostClick: ((String) -> Unit)? = null,
+    onReportPostClick: (() -> Unit)? = null,
     onCommentDraftChange: ((String) -> Unit)? = null,
     onSubmitComment: (() -> Unit)? = null,
     onConfirmDeleteComment: ((String) -> Unit)? = null,
     onDismissCommentActionMessage: (() -> Unit)? = null,
     onReportCommentClick: ((String) -> Unit)? = null,
+    onReportReasonChange: ((String) -> Unit)? = null,
+    onSubmitReport: (() -> Unit)? = null,
+    onDismissReportSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -176,6 +181,111 @@ fun DiscussionDetailScreen(
         )
     }
 
+    if (loadedState?.reportTarget != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (!loadedState.isSubmittingReport) {
+                    onDismissReportSheet?.invoke()
+                }
+            },
+            sheetState = sheetState,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = UConnectSpacing.xl)
+                    .padding(bottom = UConnectSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+            ) {
+                Text(
+                    text = "Laporkan Konten",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Laporan akan ditinjau oleh admin UIKA secara rahasia.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)) {
+                    Text(
+                        text = "Alasan Laporan",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedTextField(
+                        value = loadedState.reportReason,
+                        onValueChange = { onReportReasonChange?.invoke(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !loadedState.isSubmittingReport,
+                        singleLine = false,
+                        minLines = 3,
+                        maxLines = 6,
+                        isError = loadedState.reportReasonError != null,
+                        shape = MaterialTheme.shapes.extraSmall,
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_flag),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        placeholder = {
+                            Text("Jelaskan alasan laporan (misal: konten tidak sesuai)...")
+                        },
+                        supportingText = {
+                            val count = loadedState.reportReason.trim().length
+                            Text(
+                                text = loadedState.reportReasonError
+                                    ?: "$count/500 karakter (1–500 karakter wajib diisi)"
+                            )
+                        }
+                    )
+                }
+
+                if (loadedState.reportSubmitError != null) {
+                    ErrorState(
+                        title = "Gagal mengirim laporan",
+                        message = loadedState.reportSubmitError
+                    )
+                }
+
+                Button(
+                    onClick = { onSubmitReport?.invoke() },
+                    enabled = !loadedState.isSubmittingReport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    if (loadedState.isSubmittingReport) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Kirim Laporan")
+                    }
+                }
+
+                TextButton(
+                    onClick = { onDismissReportSheet?.invoke() },
+                    enabled = !loadedState.isSubmittingReport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Batal")
+                }
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -262,7 +372,7 @@ fun DiscussionDetailScreen(
                                             onClick = {
                                                 menuExpanded = false
                                                 if (onReportPostClick != null) {
-                                                    onReportPostClick(loadedState.post.id)
+                                                    onReportPostClick()
                                                 } else {
                                                     showPendingFeatureMessage("Fitur laporkan konten tersedia di WP-13")
                                                 }
@@ -581,12 +691,28 @@ private fun DiscussionDetailLoadedPreview() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Unavailable")
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "Detail Report Sheet")
 @Composable
-private fun DiscussionDetailUnavailablePreview() {
+private fun DiscussionDetailReportSheetPreview() {
     UConnectTheme {
         DiscussionDetailScreen(
-            uiState = DiscussionDetailUiState.Unavailable,
+            uiState = DiscussionDetailUiState.Loaded(
+                post = DiscussionFeedItemUi(
+                    id = "1",
+                    authorId = "u2",
+                    authorName = "Nadia Putri",
+                    authorSubtitle = "Manajemen",
+                    timestampLabel = "1 jam lalu",
+                    categoryRaw = "campus_information",
+                    categoryLabel = "Info Kampus",
+                    title = "Info Jadwal UKT",
+                    body = "Contoh postingan pengguna lain."
+                ),
+                isOwnPost = false,
+                comments = emptyList(),
+                reportTarget = ReportTarget.Post("1"),
+                reportReason = "Konten mengandung informasi menyesatkan"
+            ),
             onBack = {},
             onRetry = {},
             onLoadMoreComments = {}
