@@ -62,6 +62,9 @@ fun ActivityDetailScreen(
     onEditClick: (String) -> Unit,
     onConfirmCancel: () -> Unit,
     onDismissCancelError: () -> Unit,
+    onJoinClick: () -> Unit = {},
+    onLeaveClick: () -> Unit = {},
+    onDismissParticipationError: () -> Unit = {},
     onViewParticipantsClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -287,6 +290,75 @@ fun ActivityDetailScreen(
                         }
                     }
 
+                    uiState.participationError?.let { err ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(UConnectSpacing.md),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = onDismissParticipationError) {
+                                    Text("Tutup")
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.canParticipate) {
+                        if (uiState.isJoined) {
+                            OutlinedButton(
+                                onClick = onLeaveClick,
+                                enabled = !uiState.isParticipationUpdating && !uiState.isCancelling,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (uiState.isParticipationUpdating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text("Batal Ikut")
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = onJoinClick,
+                                enabled = !uiState.isParticipationUpdating && !uiState.isCancelling,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (uiState.isParticipationUpdating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                } else {
+                                    Text("Gabung Kegiatan")
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = if (uiState.statusUi == com.uconnect.app.core.components.ActivityStatusUi.CANCELLED) {
+                                "Kegiatan dibatalkan — pendaftaran ditutup."
+                            } else {
+                                "Kegiatan sudah berakhir — pendaftaran ditutup."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = { onViewParticipantsClick(activity.id) },
                         modifier = Modifier.fillMaxWidth()
@@ -307,14 +379,14 @@ fun ActivityDetailScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { onEditClick(activity.id) },
-                                enabled = !uiState.isCancelling,
+                                enabled = !uiState.isCancelling && !uiState.isParticipationUpdating,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Ubah")
                             }
                             Button(
                                 onClick = { showCancelDialog = true },
-                                enabled = !uiState.isCancelling,
+                                enabled = !uiState.isCancelling && !uiState.isParticipationUpdating,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
