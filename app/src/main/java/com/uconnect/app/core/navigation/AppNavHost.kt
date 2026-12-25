@@ -44,6 +44,8 @@ import com.uconnect.app.data.repository.SupabaseProfileRepository
 import com.uconnect.app.presentation.screens.activity.ActivityDetailScreen
 import com.uconnect.app.presentation.screens.activity.ActivityDiscoveryScreen
 import com.uconnect.app.presentation.screens.activity.ActivityFormScreen
+import com.uconnect.app.presentation.screens.activity.ActivityParticipantsScreen
+import com.uconnect.app.presentation.screens.activity.MyActivitiesScreen
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
 import com.uconnect.app.presentation.screens.discussion.CreateEditPostScreen
@@ -59,6 +61,10 @@ import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ActivityFormMode
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModel
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModelFactory
+import com.uconnect.app.presentation.viewmodel.ActivityParticipantsViewModel
+import com.uconnect.app.presentation.viewmodel.ActivityParticipantsViewModelFactory
+import com.uconnect.app.presentation.viewmodel.MyActivitiesViewModel
+import com.uconnect.app.presentation.viewmodel.MyActivitiesViewModelFactory
 import com.uconnect.app.presentation.viewmodel.AuthViewModel
 import com.uconnect.app.presentation.viewmodel.AuthViewModelFactory
 import com.uconnect.app.presentation.viewmodel.DiscussionDetailViewModel
@@ -92,6 +98,8 @@ private object Routes {
     const val PROFILE = "profile"
     const val NOTIFICATION = "notification"
     const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
+    const val ACTIVITY_PARTICIPANTS = "activity_participants/{activityId}"
+    const val MY_ACTIVITIES = "my_activities"
     const val CREATE_ACTIVITY = "create_activity"
     const val EDIT_ACTIVITY = "edit_activity/{activityId}"
     const val DISCUSSION_DETAIL = "discussion_detail/{postId}"
@@ -543,6 +551,10 @@ fun AppNavHost(gate: Gate? = null) {
 
                 onTabSelected = { route ->
                     navigateToTab(navController, route)
+                },
+
+                onMyActivitiesClick = {
+                    navController.navigate(Routes.MY_ACTIVITIES)
                 }
             )
         }
@@ -639,6 +651,10 @@ fun AppNavHost(gate: Gate? = null) {
                             navController.getBackStackEntry(Routes.ACTIVITY)
                                 .savedStateHandle["activity_refresh"] = true
                         }
+                        runCatching {
+                            navController.getBackStackEntry(Routes.MY_ACTIVITIES)
+                                .savedStateHandle["my_activities_refresh"] = true
+                        }
                     }
                     navController.popBackStack()
                 },
@@ -647,7 +663,77 @@ fun AppNavHost(gate: Gate? = null) {
                     navController.navigate("edit_activity/$id")
                 },
                 onConfirmCancel = detailViewModel::cancelActivity,
-                onDismissCancelError = detailViewModel::clearCancelError
+                onDismissCancelError = detailViewModel::clearCancelError,
+                onViewParticipantsClick = { id ->
+                    navController.navigate("activity_participants/$id")
+                }
+            )
+        }
+
+        // PARTICIPANT LIST (UI-08 - WP-09)
+        composable(
+            route = Routes.ACTIVITY_PARTICIPANTS,
+            arguments = listOf(navArgument("activityId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val activityId = backStackEntry.arguments?.getString("activityId").orEmpty()
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val participantsViewModel: ActivityParticipantsViewModel = viewModel(
+                factory = ActivityParticipantsViewModelFactory(
+                    activityId = activityId,
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
+            val participantsUiState by participantsViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by participantsViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) onLogout()
+            }
+
+            ActivityParticipantsScreen(
+                uiState = participantsUiState,
+                onBack = { navController.popBackStack() },
+                onRetry = participantsViewModel::refresh,
+                onLoadMore = participantsViewModel::loadMore
+            )
+        }
+
+        // MY ACTIVITIES (UI-09 - WP-09)
+        composable(Routes.MY_ACTIVITIES) { backStackEntry ->
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val myActivitiesViewModel: MyActivitiesViewModel = viewModel(
+                factory = MyActivitiesViewModelFactory(
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
+            val myUiState by myActivitiesViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by myActivitiesViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefresh by backStackEntry.savedStateHandle
+                .getStateFlow("my_activities_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefresh) {
+                if (shouldRefresh) {
+                    myActivitiesViewModel.refresh()
+                    backStackEntry.savedStateHandle["my_activities_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) onLogout()
+            }
+
+            MyActivitiesScreen(
+                uiState = myUiState,
+                onBack = { navController.popBackStack() },
+                onTabSelected = myActivitiesViewModel::selectTab,
+                onRetry = myActivitiesViewModel::refresh,
+                onLoadMore = myActivitiesViewModel::loadMore,
+                onActivityClick = { id ->
+                    navController.navigate("activity_detail/$id")
+                }
             )
         }
 

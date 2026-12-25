@@ -62,6 +62,7 @@ fun ActivityDetailScreen(
     onEditClick: (String) -> Unit,
     onConfirmCancel: () -> Unit,
     onDismissCancelError: () -> Unit,
+    onViewParticipantsClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCancelDialog by remember { mutableStateOf(false) }
@@ -284,6 +285,13 @@ fun ActivityDetailScreen(
                                 )
                             }
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = { onViewParticipantsClick(activity.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Lihat Daftar Peserta")
                     }
 
                     if (uiState.canManageOwnerActions) {

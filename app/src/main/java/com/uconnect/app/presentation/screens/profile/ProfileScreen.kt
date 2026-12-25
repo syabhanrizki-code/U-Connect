@@ -37,7 +37,8 @@ fun ProfileScreen(
     onSave: (String, String, String, Int, String?) -> Unit,
     onUploadPhoto: (ProcessedProfilePhoto) -> Unit,
     onLogout: () -> Unit,
-    onTabSelected: (String) -> Unit
+    onTabSelected: (String) -> Unit,
+    onMyActivitiesClick: () -> Unit = { onTabSelected("activity") }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,7 +308,7 @@ fun ProfileScreen(
             }
 
             OutlinedButton(
-                onClick = { onTabSelected("activity") },
+                onClick = onMyActivitiesClick,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Aktivitas Saya")

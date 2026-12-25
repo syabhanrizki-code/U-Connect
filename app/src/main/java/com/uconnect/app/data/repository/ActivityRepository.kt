@@ -2,9 +2,12 @@ package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
 import com.uconnect.app.data.model.ActivityDto
+import com.uconnect.app.data.model.PublicProfileDto
 import com.uconnect.app.presentation.viewmodel.ActivityFormPayload
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -19,11 +22,35 @@ data class CancelActivityAckDto(
     val status: String? = null
 )
 
+/** DTO peserta kegiatan (UI-08). Sengaja tanpa npm dan email. */
+@Serializable
+data class ActivityParticipantDto(
+    @SerialName("activity_id")
+    val activityId: String,
+    @SerialName("user_id")
+    val userId: String,
+    @SerialName("joined_at")
+    val joinedAt: String,
+    val profiles: PublicProfileDto? = null
+)
+
 /**
  * Pembangun parameter RPC create_activity / edit_activity (DOC-04, Migration 004b/004c).
  * Dipisah sebagai fungsi murni agar dapat diuji tanpa jaringan.
  */
 object ActivityRpcParams {
+
+    /** Kolom select peserta tanpa npm dan email (DOC-04 §23 / WP-09). */
+    const val PARTICIPANT_SELECT_COLUMNS =
+        "activity_id,user_id,joined_at,profiles(id,name,faculty,program,cohort,photo_path)"
+
+    fun forMyActivities(kind: String, limit: Int = 20, offset: Int = 0): JsonObject {
+        return buildJsonObject {
+            put("p_kind", kind)
+            put("p_limit", limit)
+            put("p_offset", offset)
+        }
+    }
 
     fun forCreate(payload: ActivityFormPayload): JsonObject {
         val type = requireNotNull(payload.type) {
@@ -98,6 +125,16 @@ interface ActivityRepository {
         category: String? = null,
         type: String? = null
     ): List<ActivityDto>
+    suspend fun fetchParticipants(
+        activityId: String,
+        limit: Int = 20,
+        offset: Int = 0
+    ): List<ActivityParticipantDto>
+    suspend fun getMyActivities(
+        kind: String,
+        limit: Int = 20,
+        offset: Int = 0
+    ): List<ActivityDto>
     suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
     suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
     suspend fun cancelActivity(activityId: String): String
@@ -128,6 +165,39 @@ class SupabaseActivityRepository : ActivityRepository {
                 search = search,
                 category = category,
                 type = type
+            )
+        )
+        return json.decodeFromString<List<ActivityDto>>(response.data)
+    }
+
+    override suspend fun fetchParticipants(
+        activityId: String,
+        limit: Int,
+        offset: Int
+    ): List<ActivityParticipantDto> {
+        val safeLimit = limit.coerceIn(1, 50).toLong()
+        val safeOffset = offset.coerceAtLeast(0).toLong()
+        val response = client.postgrest.from("activity_participants")
+            .select(Columns.raw(ActivityRpcParams.PARTICIPANT_SELECT_COLUMNS)) {
+                filter { eq("activity_id", activityId) }
+                order("joined_at", Order.ASCENDING)
+                order("user_id", Order.ASCENDING)
+                range(safeOffset, safeOffset + safeLimit - 1)
+            }
+        return json.decodeFromString<List<ActivityParticipantDto>>(response.data)
+    }
+
+    override suspend fun getMyActivities(
+        kind: String,
+        limit: Int,
+        offset: Int
+    ): List<ActivityDto> {
+        val response = client.postgrest.rpc(
+            function = "get_my_activities",
+            parameters = ActivityRpcParams.forMyActivities(
+                kind = kind,
+                limit = limit,
+                offset = offset
             )
         )
         return json.decodeFromString<List<ActivityDto>>(response.data)
