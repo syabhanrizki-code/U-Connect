@@ -578,7 +578,10 @@ fun AppNavHost(gate: Gate? = null) {
                     navController.navigate("edit_activity/$id")
                 },
                 onConfirmCancel = detailViewModel::cancelActivity,
-                onDismissCancelError = detailViewModel::clearCancelError
+                onDismissCancelError = detailViewModel::clearCancelError,
+                onJoinClick = detailViewModel::joinActivity,
+                onLeaveClick = detailViewModel::leaveActivity,
+                onDismissParticipationError = detailViewModel::clearParticipationError
             )
         }
 

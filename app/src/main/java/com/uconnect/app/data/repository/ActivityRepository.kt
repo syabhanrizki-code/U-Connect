@@ -18,6 +18,12 @@ data class CancelActivityAckDto(
     val status: String? = null
 )
 
+@Serializable
+data class ActivityParticipantRefDto(
+    @SerialName("activity_id")
+    val activityId: String
+)
+
 /**
  * Pembangun parameter RPC create_activity / edit_activity (DOC-04, Migration 004b/004c).
  * Dipisah sebagai fungsi murni agar dapat diuji tanpa jaringan.
@@ -60,6 +66,16 @@ object ActivityRpcParams {
             put("p_activity_id", activityId)
         }
     }
+
+    /**
+     * join_activity dan leave_activity hanya menerima p_activity_id.
+     * Dilarang mengirim user_id dari klien; backend membaca auth.uid().
+     */
+    fun forParticipation(activityId: String): JsonObject {
+        return buildJsonObject {
+            put("p_activity_id", activityId)
+        }
+    }
 }
 
 /**
@@ -71,6 +87,9 @@ interface ActivityRepository {
     suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
     suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
     suspend fun cancelActivity(activityId: String): String
+    suspend fun joinActivity(activityId: String)
+    suspend fun leaveActivity(activityId: String)
+    suspend fun isUserJoined(activityId: String, userId: String): Boolean
     suspend fun fetchActivity(activityId: String): ActivityDto?
 }
 
@@ -107,6 +126,31 @@ class SupabaseActivityRepository : ActivityRepository {
         )
         val ack = json.decodeFromString<CancelActivityAckDto>(response.data)
         return ack.status ?: "cancelled"
+    }
+
+    override suspend fun joinActivity(activityId: String) {
+        client.postgrest.rpc(
+            function = "join_activity",
+            parameters = ActivityRpcParams.forParticipation(activityId)
+        )
+    }
+
+    override suspend fun leaveActivity(activityId: String) {
+        client.postgrest.rpc(
+            function = "leave_activity",
+            parameters = ActivityRpcParams.forParticipation(activityId)
+        )
+    }
+
+    override suspend fun isUserJoined(activityId: String, userId: String): Boolean {
+        val response = client.postgrest.from("activity_participants")
+            .select(io.github.jan.supabase.postgrest.query.Columns.list("activity_id")) {
+                filter {
+                    eq("activity_id", activityId)
+                    eq("user_id", userId)
+                }
+            }
+        return json.decodeFromString<List<ActivityParticipantRefDto>>(response.data).isNotEmpty()
     }
 
     /** Hasil `[]` berarti tidak tersedia / hidden (RLS), bukan error. */
