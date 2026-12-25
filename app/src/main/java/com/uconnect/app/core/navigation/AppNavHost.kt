@@ -41,6 +41,7 @@ import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseActivityRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.data.repository.SupabaseProfileRepository
+import com.uconnect.app.presentation.screens.activity.ActivityDetailScreen
 import com.uconnect.app.presentation.screens.activity.ActivityFormScreen
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
@@ -50,6 +51,8 @@ import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.screens.profile.ProfileScreen
+import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModel
+import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ActivityFormMode
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModel
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModelFactory
@@ -524,15 +527,58 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
+        // ACTIVITY DETAIL (UI-06 - WP-07)
         composable(
             route = Routes.ACTIVITY_DETAIL,
             arguments = listOf(navArgument("activityId") { type = NavType.StringType })
         ) { backStackEntry ->
             val activityId = backStackEntry.arguments?.getString("activityId").orEmpty()
-            PlaceholderDetailScreen(
-                title = "Detail Aktivitas (UI-06)",
-                subtitle = "ID: $activityId",
-                onBack = { navController.popBackStack() }
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val profileRepository = remember { SupabaseProfileRepository() }
+            val detailViewModel: ActivityDetailViewModel = viewModel(
+                factory = ActivityDetailViewModelFactory(
+                    activityId = activityId,
+                    authRepository = authRepository,
+                    activityRepository = activityRepository,
+                    profileRepository = profileRepository
+                )
+            )
+            val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by detailViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshDetail by backStackEntry.savedStateHandle
+                .getStateFlow("activity_detail_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshDetail) {
+                if (shouldRefreshDetail) {
+                    detailViewModel.loadDetail()
+                    backStackEntry.savedStateHandle["activity_detail_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            ActivityDetailScreen(
+                uiState = detailUiState,
+                onBack = {
+                    if (detailViewModel.hasActivityMutated()) {
+                        runCatching {
+                            navController.getBackStackEntry(Routes.HOME)
+                                .savedStateHandle["forum_refresh"] = true
+                        }
+                    }
+                    navController.popBackStack()
+                },
+                onRetry = detailViewModel::loadDetail,
+                onEditClick = { id ->
+                    navController.navigate("edit_activity/$id")
+                },
+                onConfirmCancel = detailViewModel::cancelActivity,
+                onDismissCancelError = detailViewModel::clearCancelError
             )
         }
 
@@ -607,6 +653,15 @@ fun AppNavHost(gate: Gate? = null) {
 
             LaunchedEffect(formUiState.savedActivityId) {
                 if (formUiState.savedActivityId != null) {
+                    runCatching {
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set("activity_detail_refresh", true)
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
                     navController.popBackStack()
                 }
             }
