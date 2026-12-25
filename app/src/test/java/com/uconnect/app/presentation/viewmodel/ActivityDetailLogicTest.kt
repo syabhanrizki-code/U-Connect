@@ -84,4 +84,30 @@ class ActivityDetailLogicTest {
         assertTrue(json.containsKey("p_activity_id"))
         assertEquals(1, json.size)
     }
+
+    @Test
+    fun `rpc forParticipation sends only p_activity_id and never user_id`() {
+        val json = ActivityRpcParams.forParticipation("act-123")
+        assertTrue(json.containsKey("p_activity_id"))
+        assertFalse(json.containsKey("user_id"))
+        assertFalse(json.containsKey("p_user_id"))
+        assertEquals(1, json.size)
+    }
+
+    @Test
+    fun `canParticipate is true only when published and active`() {
+        assertTrue(ActivityDetailLogic.canParticipate(sampleActivity(), ActivityStatusUi.ACTIVE))
+        assertFalse(ActivityDetailLogic.canParticipate(sampleActivity(), ActivityStatusUi.ENDED))
+        assertFalse(ActivityDetailLogic.canParticipate(sampleActivity(status = "cancelled"), ActivityStatusUi.CANCELLED))
+        assertFalse(ActivityDetailLogic.canParticipate(sampleActivity(isHidden = true), ActivityStatusUi.ACTIVE))
+    }
+
+    @Test
+    fun `409 participation conflicts trigger refresh instead of blind retry`() {
+        assertTrue(ActivityDetailLogic.isParticipationConflict(409, null))
+        assertTrue(ActivityDetailLogic.isParticipationConflict(null, "ALREADY_JOINED"))
+        assertTrue(ActivityDetailLogic.isParticipationConflict(null, "NOT_JOINED"))
+        assertTrue(ActivityDetailLogic.isParticipationConflict(null, "ACTIVITY_CLOSED"))
+        assertFalse(ActivityDetailLogic.isParticipationConflict(500, "INTERNAL"))
+    }
 }

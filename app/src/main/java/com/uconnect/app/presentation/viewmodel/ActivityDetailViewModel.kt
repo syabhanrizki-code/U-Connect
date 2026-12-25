@@ -35,6 +35,10 @@ sealed interface ActivityDetailUiState {
         val timeRangeWib: String,
         val isOwner: Boolean,
         val canManageOwnerActions: Boolean,
+        val isJoined: Boolean = false,
+        val canParticipate: Boolean = false,
+        val isParticipationUpdating: Boolean = false,
+        val participationError: String? = null,
         val isCancelling: Boolean = false,
         val cancelError: String? = null,
         val cancelSuccess: Boolean = false
@@ -95,6 +99,23 @@ object ActivityDetailLogic {
             statusUi == ActivityStatusUi.ACTIVE
     }
 
+    fun canParticipate(
+        activity: ActivityDto,
+        statusUi: ActivityStatusUi
+    ): Boolean {
+        return !isUnavailable(activity) &&
+            activity.status.equals("published", ignoreCase = true) &&
+            statusUi == ActivityStatusUi.ACTIVE
+    }
+
+    fun isParticipationConflict(statusCode: Int?, message: String?): Boolean {
+        val msg = message.orEmpty()
+        return statusCode == 409 ||
+            msg.contains("ALREADY_JOINED", ignoreCase = true) ||
+            msg.contains("NOT_JOINED", ignoreCase = true) ||
+            msg.contains("ACTIVITY_CLOSED", ignoreCase = true)
+    }
+
     fun formatWibRange(startIso: String, endIso: String): String {
         return runCatching {
             val start = OffsetDateTime.parse(startIso).atZoneSameInstant(WIB_ZONE)
@@ -149,10 +170,12 @@ class ActivityDetailViewModel(
                 val creator = runCatching {
                     profileRepository.getPublicProfile(validActivity.createdBy)
                 }.getOrNull()
+                val joined = activityRepository.isUserJoined(activityId, me.id)
 
                 val statusUi = ActivityDetailLogic.resolveStatus(validActivity, me.serverNow)
                 val isOwner = validActivity.createdBy == me.id
                 val canManage = ActivityDetailLogic.canShowOwnerMenu(validActivity, me.id, statusUi)
+                val canParticipate = ActivityDetailLogic.canParticipate(validActivity, statusUi)
 
                 _uiState.value = ActivityDetailUiState.Loaded(
                     activity = validActivity,
@@ -169,7 +192,9 @@ class ActivityDetailViewModel(
                         validActivity.endAt
                     ),
                     isOwner = isOwner,
-                    canManageOwnerActions = canManage
+                    canManageOwnerActions = canManage,
+                    isJoined = joined,
+                    canParticipate = canParticipate
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -221,6 +246,85 @@ class ActivityDetailViewModel(
         _uiState.update { state ->
             (state as? ActivityDetailUiState.Loaded)?.copy(cancelError = null) ?: state
         }
+    }
+
+    fun joinActivity() {
+        val current = _uiState.value as? ActivityDetailUiState.Loaded ?: return
+        if (current.isParticipationUpdating || current.isCancelling || !current.canParticipate || current.isJoined) {
+            return
+        }
+        executeParticipationChange(isJoin = true)
+    }
+
+    fun leaveActivity() {
+        val current = _uiState.value as? ActivityDetailUiState.Loaded ?: return
+        if (current.isParticipationUpdating || current.isCancelling || !current.canParticipate || !current.isJoined) {
+            return
+        }
+        executeParticipationChange(isJoin = false)
+    }
+
+    fun clearParticipationError() {
+        _uiState.update { state ->
+            (state as? ActivityDetailUiState.Loaded)?.copy(participationError = null) ?: state
+        }
+    }
+
+    private fun executeParticipationChange(isJoin: Boolean) {
+        viewModelScope.launch {
+            _uiState.update { state ->
+                (state as? ActivityDetailUiState.Loaded)?.copy(
+                    isParticipationUpdating = true,
+                    participationError = null
+                ) ?: state
+            }
+            try {
+                if (isJoin) {
+                    activityRepository.joinActivity(activityId)
+                } else {
+                    activityRepository.leaveActivity(activityId)
+                }
+                hasMutated = true
+                loadDetail()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleGateError(e)
+                val rest = e as? RestException
+                if (rest != null && rest.statusCode == 404 && rest.message.orEmpty().contains("NOT_AVAILABLE")) {
+                    _uiState.value = ActivityDetailUiState.Unavailable
+                    return@launch
+                }
+                // Error 409 (ALREADY_JOINED, NOT_JOINED, ACTIVITY_CLOSED): refresh state, jangan retry otomatis.
+                if (ActivityDetailLogic.isParticipationConflict(rest?.statusCode, e.message)) {
+                    hasMutated = true
+                    loadDetail()
+                    return@launch
+                }
+                val message = mapParticipationError(e, isJoin)
+                _uiState.update { state ->
+                    (state as? ActivityDetailUiState.Loaded)?.copy(
+                        isParticipationUpdating = false,
+                        participationError = message
+                    ) ?: state
+                }
+            }
+        }
+    }
+
+    private fun mapParticipationError(e: Exception, isJoin: Boolean): String {
+        if (e is RestException) {
+            val msg = e.message.orEmpty()
+            return when {
+                e.statusCode == 401 -> "Sesi berakhir. Silakan masuk ulang."
+                e.statusCode == 403 && msg.contains("ACCOUNT_NOT_ACTIVE") -> "Akun belum aktif."
+                e.statusCode == 404 && (msg.contains("PGRST202") || msg.contains("Could not find the function")) ->
+                    "Layanan keikutsertaan belum aktif di server (RPC belum diterapkan)."
+                e.statusCode == 404 -> "Kegiatan sudah tidak tersedia."
+                else -> if (isJoin) "Gagal bergabung ke kegiatan." else "Gagal membatalkan keikutsertaan."
+            }
+        }
+        return "Koneksi bermasalah. Silakan coba lagi."
     }
 
     private fun handleGateError(e: Exception) {
