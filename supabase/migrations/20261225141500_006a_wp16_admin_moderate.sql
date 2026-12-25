@@ -12,6 +12,7 @@ AS $$
 DECLARE
   v_status  text;
   v_post_id uuid;
+  v_reason  text := regexp_replace(p_reason, '^\s+|\s+$', '', 'g');
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM private.admin_operators o
                  WHERE o.operator_ref = btrim(p_operator_ref) AND o.is_active) THEN
@@ -20,8 +21,8 @@ BEGIN
 
   IF p_target_id IS NULL OR p_target_type IS NULL
      OR p_target_type NOT IN ('activity', 'post', 'comment')
-     OR p_reason IS NULL
-     OR char_length(btrim(p_reason)) NOT BETWEEN 1 AND 900 THEN
+     OR v_reason IS NULL
+     OR char_length(v_reason) NOT BETWEEN 1 AND 900 THEN
     RAISE EXCEPTION USING ERRCODE = 'PT400', MESSAGE = 'INVALID_INPUT';
   END IF;
 
@@ -54,6 +55,10 @@ BEGIN
     PERFORM 1 FROM public.discussion_posts WHERE id = v_post_id FOR UPDATE;
     SELECT status INTO v_status FROM public.discussion_comments
      WHERE id = p_target_id FOR UPDATE;
+    -- baris bisa hilang selagi menunggu lock
+    IF NOT FOUND THEN
+      RAISE EXCEPTION USING ERRCODE = 'PT404', MESSAGE = 'NOT_AVAILABLE';
+    END IF;
     IF v_status = 'deleted' THEN
       RAISE EXCEPTION USING ERRCODE = 'PT409', MESSAGE = 'INVALID_STATUS_TRANSITION';
     END IF;
@@ -64,7 +69,7 @@ BEGIN
   INSERT INTO private.admin_audit
          (operator_ref, action, target_type, target_id, decision)
   VALUES (btrim(p_operator_ref), 'moderate', p_target_type, p_target_id,
-          'hidden: ' || btrim(p_reason));
+          'hidden: ' || v_reason);
 
   RETURN jsonb_build_object('target_type', p_target_type,
                             'target_id', p_target_id, 'hidden', true);
