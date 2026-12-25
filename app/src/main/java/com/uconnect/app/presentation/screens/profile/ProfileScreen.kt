@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.uconnect.app.core.navigation.UConnectBottomNavigationBar
 import com.uconnect.app.core.utils.ProfilePhotoProcessor
 import com.uconnect.app.core.utils.ProcessedProfilePhoto
 import com.uconnect.app.presentation.viewmodel.ProfileUiState
@@ -140,22 +141,10 @@ fun ProfileScreen(
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                listOf(
-                    "home" to "Beranda",
-                    "activity" to "Aktivitas",
-                    "discussion" to "Diskusi",
-                    "profile" to "Profil"
-                ).forEach { (route, label) ->
-
-                    NavigationBarItem(
-                        selected = route == "profile",
-                        onClick = { onTabSelected(route) },
-                        icon = {},
-                        label = { Text(label) }
-                    )
-                }
-            }
+            UConnectBottomNavigationBar(
+                selectedRoute = "profile",
+                onRouteSelected = onTabSelected
+            )
         }
     ) { padding ->
 
