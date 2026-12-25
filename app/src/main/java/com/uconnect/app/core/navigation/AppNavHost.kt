@@ -42,6 +42,7 @@ import com.uconnect.app.data.repository.SupabaseActivityRepository
 import com.uconnect.app.data.repository.SupabaseAuthRepository
 import com.uconnect.app.data.repository.SupabaseProfileRepository
 import com.uconnect.app.presentation.screens.activity.ActivityDetailScreen
+import com.uconnect.app.presentation.screens.activity.ActivityDiscoveryScreen
 import com.uconnect.app.presentation.screens.activity.ActivityFormScreen
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
@@ -53,6 +54,8 @@ import com.uconnect.app.presentation.screens.home.HomeScreen
 import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModel
 import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModelFactory
+import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryViewModel
+import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ActivityFormMode
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModel
 import com.uconnect.app.presentation.viewmodel.ActivityFormViewModelFactory
@@ -68,6 +71,11 @@ import com.uconnect.app.presentation.viewmodel.PostEditorViewModel
 import com.uconnect.app.presentation.viewmodel.PostEditorViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ProfileViewModel
 import com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory
+import com.uconnect.app.data.repository.NotificationRepository
+import com.uconnect.app.presentation.screens.notification.NotificationCenterScreen
+import com.uconnect.app.presentation.screens.notification.NotificationNavigationTarget
+import com.uconnect.app.presentation.viewmodel.NotificationViewModel
+import com.uconnect.app.presentation.viewmodel.NotificationViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -382,39 +390,60 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // ACTIVITY (placeholder sementara sebelum WP-05 + tombol Buat Kegiatan untuk UI-07)
-        composable(Routes.ACTIVITY) {
-            Scaffold(
-                bottomBar = {
-                    NavigationBar {
-                        mainTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = Routes.ACTIVITY == tab.route,
-                                onClick = { navigateToTab(navController, tab.route) },
-                                icon = {},
-                                label = { Text(tab.label) }
-                            )
-                        }
-                    }
-                }
-            ) { padding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Aktivitas")
-                        Button(onClick = { navController.navigate(Routes.CREATE_ACTIVITY) }) {
-                            Text("Buat Kegiatan")
-                        }
-                    }
+        // ACTIVITY DISCOVERY (UI-05 - WP-05)
+        composable(Routes.ACTIVITY) { backStackEntry ->
+            val activityRepository = remember { SupabaseActivityRepository() }
+            val discoveryViewModel: ActivityDiscoveryViewModel = viewModel(
+                factory = ActivityDiscoveryViewModelFactory(
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
+            val discoveryUiState by discoveryViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by discoveryViewModel.requireStatusGate.collectAsStateWithLifecycle()
+            val shouldRefreshActivities by backStackEntry.savedStateHandle
+                .getStateFlow("activity_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshActivities) {
+                if (shouldRefreshActivities) {
+                    discoveryViewModel.refresh()
+                    backStackEntry.savedStateHandle["activity_refresh"] = false
                 }
             }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            ActivityDiscoveryScreen(
+                uiState = discoveryUiState,
+                onQueryChange = discoveryViewModel::onQueryChange,
+                onSearchSubmit = discoveryViewModel::onSearchSubmit,
+                onTypeSelected = discoveryViewModel::onTypeSelected,
+                onCategorySelected = discoveryViewModel::onCategorySelected,
+                onResetFilters = discoveryViewModel::onResetFilters,
+                onRetry = discoveryViewModel::refresh,
+                onLoadMore = discoveryViewModel::loadMore,
+                onActivityClick = { activityId ->
+                    navController.navigate("activity_detail/$activityId")
+                },
+                onCreateClick = {
+                    navController.navigate(Routes.CREATE_ACTIVITY)
+                },
+                onTabSelected = { index ->
+                    val destination = when (index) {
+                        0 -> Routes.HOME
+                        1 -> Routes.ACTIVITY
+                        2 -> Routes.DISCUSSION
+                        3 -> Routes.PROFILE
+                        else -> Routes.ACTIVITY
+                    }
+                    navigateToTab(navController, destination)
+                }
+            )
         }
 
         // DISCUSSION (UI-10 Live)
@@ -518,12 +547,48 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PLACEHOLDER NOTIFICATION & ACTIVITY DETAIL
+        // NOTIFICATION CENTER (UI-13 - WP-15)
         composable(Routes.NOTIFICATION) {
-            PlaceholderDetailScreen(
-                title = "Notifikasi (UI-13)",
-                subtitle = "Menunggu integrasi WP-15",
-                onBack = { navController.popBackStack() }
+            val notificationRepository = remember { NotificationRepository() }
+            val notificationViewModel: NotificationViewModel = viewModel(
+                factory = NotificationViewModelFactory(notificationRepository)
+            )
+            val notificationUiState by notificationViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by notificationViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) {
+                    onLogout()
+                }
+            }
+
+            LaunchedEffect(notificationUiState.navigationTarget) {
+                when (val target = notificationUiState.navigationTarget) {
+                    is NotificationNavigationTarget.PostDetail -> {
+                        notificationViewModel.consumeNavigationTarget()
+                        navController.navigate("discussion_detail/${target.postId}")
+                    }
+                    is NotificationNavigationTarget.ActivityDetail -> {
+                        notificationViewModel.consumeNavigationTarget()
+                        navController.navigate("activity_detail/${target.activityId}")
+                    }
+                    null -> Unit
+                }
+            }
+
+            NotificationCenterScreen(
+                uiState = notificationUiState,
+                onBack = {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
+                    navController.popBackStack()
+                },
+                onRefresh = { notificationViewModel.loadNotifications() },
+                onLoadMore = { notificationViewModel.loadMore() },
+                onNotificationClick = { notificationViewModel.onNotificationClick(it) },
+                onDismissSnackbar = { notificationViewModel.clearSnackbar() }
             )
         }
 
@@ -570,6 +635,10 @@ fun AppNavHost(gate: Gate? = null) {
                             navController.getBackStackEntry(Routes.HOME)
                                 .savedStateHandle["forum_refresh"] = true
                         }
+                        runCatching {
+                            navController.getBackStackEntry(Routes.ACTIVITY)
+                                .savedStateHandle["activity_refresh"] = true
+                        }
                     }
                     navController.popBackStack()
                 },
@@ -608,6 +677,14 @@ fun AppNavHost(gate: Gate? = null) {
             LaunchedEffect(formUiState.savedActivityId) {
                 val createdId = formUiState.savedActivityId
                 if (createdId != null) {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.ACTIVITY)
+                            .savedStateHandle["activity_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.HOME)
+                            .savedStateHandle["forum_refresh"] = true
+                    }
                     navController.navigate("activity_detail/$createdId") {
                         popUpTo(Routes.CREATE_ACTIVITY) { inclusive = true }
                     }
@@ -665,6 +742,10 @@ fun AppNavHost(gate: Gate? = null) {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
                     }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.ACTIVITY)
+                            .savedStateHandle["activity_refresh"] = true
+                    }
                     navController.popBackStack()
                 }
             }
@@ -718,6 +799,10 @@ fun AppNavHost(gate: Gate? = null) {
                     runCatching {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.ACTIVITY)
+                            .savedStateHandle["activity_refresh"] = true
                     }
                     navController.popBackStack()
                 }
@@ -826,6 +911,10 @@ fun AppNavHost(gate: Gate? = null) {
                     runCatching {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.ACTIVITY)
+                            .savedStateHandle["activity_refresh"] = true
                     }
                     navController.popBackStack()
                 }

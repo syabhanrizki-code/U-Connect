@@ -8,6 +8,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -76,14 +77,43 @@ object ActivityRpcParams {
             put("p_activity_id", activityId)
         }
     }
+
+    fun forList(
+        upcoming: Boolean = false,
+        limit: Int = 20,
+        offset: Int = 0,
+        search: String? = null,
+        category: String? = null,
+        type: String? = null
+    ): JsonObject {
+        val cleanSearch = search?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanCategory = category?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanType = type?.trim()?.takeIf { it.isNotEmpty() }
+        return buildJsonObject {
+            put("p_upcoming", upcoming)
+            put("p_limit", limit)
+            put("p_offset", offset)
+            if (cleanSearch != null) put("p_search", cleanSearch) else put("p_search", JsonNull)
+            if (cleanCategory != null) put("p_category", cleanCategory) else put("p_category", JsonNull)
+            if (cleanType != null) put("p_type", cleanType) else put("p_type", JsonNull)
+        }
+    }
 }
 
 /**
- * Akses data kegiatan untuk UI-06 dan UI-07. Semua panggilan API hanya lewat Repository.
+ * Akses data kegiatan untuk UI-05, UI-06, dan UI-07. Semua panggilan API hanya lewat Repository.
  * Tidak ada retry otomatis: pemanggil menentukan sikap saat timeout.
  */
 interface ActivityRepository {
     fun currentUserId(): String?
+    suspend fun listActivities(
+        upcoming: Boolean = false,
+        limit: Int = 20,
+        offset: Int = 0,
+        search: String? = null,
+        category: String? = null,
+        type: String? = null
+    ): List<ActivityDto>
     suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
     suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
     suspend fun cancelActivity(activityId: String): String
@@ -99,6 +129,28 @@ class SupabaseActivityRepository : ActivityRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun currentUserId(): String? = client.auth.currentUserOrNull()?.id
+
+    override suspend fun listActivities(
+        upcoming: Boolean,
+        limit: Int,
+        offset: Int,
+        search: String?,
+        category: String?,
+        type: String?
+    ): List<ActivityDto> {
+        val response = client.postgrest.rpc(
+            function = "list_activities",
+            parameters = ActivityRpcParams.forList(
+                upcoming = upcoming,
+                limit = limit,
+                offset = offset,
+                search = search,
+                category = category,
+                type = type
+            )
+        )
+        return json.decodeFromString<List<ActivityDto>>(response.data)
+    }
 
     override suspend fun createActivity(payload: ActivityFormPayload): ActivityDto {
         val response = client.postgrest.rpc(

@@ -706,6 +706,36 @@
         },
         {
           "name": "WP-09 Activity Participants",
+          "description": "Set EXPECTED_PARTICIPANT_USER_IDS to a JSON array for each scenario (for example: [\"<user-id>\"] or []). A visible non-cancelled activity should list its participants; a cancelled activity should return only the caller's own membership; hidden activities and inactive viewers should return [].",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"response is an array\", () => pm.expect(rows).to.be.an(\"array\"));",
+                  "pm.test(\"participant rows expose only contract fields\", () => {",
+                  "  const participantFields = [\"activity_id\", \"user_id\", \"joined_at\", \"profiles\"].sort();",
+                  "  const profileFields = [\"id\", \"name\", \"faculty\", \"program\", \"cohort\", \"photo_path\"].sort();",
+                  "  rows.forEach((row) => {",
+                  "    pm.expect(Object.keys(row).sort()).to.eql(participantFields);",
+                  "    if (row.profiles !== null) {",
+                  "      pm.expect(row.profiles).to.be.an(\"object\");",
+                  "      pm.expect(Object.keys(row.profiles).sort()).to.eql(profileFields);",
+                  "    }",
+                  "  });",
+                  "});",
+                  "pm.test(\"participant IDs match the expected RLS scope\", () => {",
+                  "  const expectedIds = JSON.parse(pm.variables.get(\"EXPECTED_PARTICIPANT_USER_IDS\"));",
+                  "  pm.expect(expectedIds).to.be.an(\"array\");",
+                  "  pm.expect(rows.map((row) => row.user_id).sort()).to.eql(expectedIds.slice().sort());",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -757,6 +787,29 @@
         },
         {
           "name": "WP-09 My Activities",
+          "description": "Set EXPECTED_MY_ACTIVITY_IDS to the activity IDs expected for TOKEN_A and p_kind=joined. The response is limited to the authenticated user's own joined activities.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"response is an array\", () => pm.expect(rows).to.be.an(\"array\"));",
+                  "pm.test(\"activity rows match the expected caller-owned IDs\", () => {",
+                  "  const expectedIds = JSON.parse(pm.variables.get(\"EXPECTED_MY_ACTIVITY_IDS\"));",
+                  "  pm.expect(expectedIds).to.be.an(\"array\");",
+                  "  pm.expect(rows.map((row) => row.id).sort()).to.eql(expectedIds.slice().sort());",
+                  "});",
+                  "pm.test(\"activity rows expose only contract fields\", () => {",
+                  "  const fields = [\"id\", \"created_by\", \"title\", \"description\", \"type\", \"category\", \"start_at\", \"end_at\", \"location\", \"status\", \"is_hidden\", \"created_at\", \"updated_at\", \"server_now\", \"effective_status\"].sort();",
+                  "  rows.forEach((row) => pm.expect(Object.keys(row).sort()).to.eql(fields));",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [

@@ -170,9 +170,7 @@ class ActivityDetailViewModel(
                 val creator = runCatching {
                     profileRepository.getPublicProfile(validActivity.createdBy)
                 }.getOrNull()
-                val joined = runCatching {
-                    activityRepository.isUserJoined(activityId, me.id)
-                }.getOrDefault(false)
+                val joined = activityRepository.isUserJoined(activityId, me.id)
 
                 val statusUi = ActivityDetailLogic.resolveStatus(validActivity, me.serverNow)
                 val isOwner = validActivity.createdBy == me.id
