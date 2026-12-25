@@ -16,8 +16,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -39,6 +37,7 @@ import com.uconnect.app.core.components.ActivityTypeFilterRow
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
+import com.uconnect.app.core.navigation.UConnectBottomNavigationBar
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryUiState
 
@@ -90,16 +89,10 @@ fun ActivityDiscoveryScreen(
             }
         },
         bottomBar = {
-            NavigationBar {
-                listOf("Beranda", "Aktivitas", "Diskusi", "Profil").forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = index == 1,
-                        onClick = { onTabSelected(index) },
-                        icon = {},
-                        label = { Text(label) }
-                    )
-                }
-            }
+            UConnectBottomNavigationBar(
+                selectedIndex = 1,
+                onTabIndexSelected = onTabSelected
+            )
         }
     ) { padding ->
         Column(
