@@ -5,10 +5,18 @@ import com.uconnect.app.data.model.ActivityDto
 import com.uconnect.app.presentation.viewmodel.ActivityFormPayload
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+@Serializable
+data class CancelActivityAckDto(
+    val id: String? = null,
+    val status: String? = null
+)
 
 /**
  * Pembangun parameter RPC create_activity / edit_activity (DOC-04, Migration 004b/004c).
@@ -46,16 +54,23 @@ object ActivityRpcParams {
             put("p_location", payload.location)
         }
     }
+
+    fun forCancel(activityId: String): JsonObject {
+        return buildJsonObject {
+            put("p_activity_id", activityId)
+        }
+    }
 }
 
 /**
- * Akses data kegiatan untuk UI-07. Semua panggilan API hanya lewat Repository.
+ * Akses data kegiatan untuk UI-06 dan UI-07. Semua panggilan API hanya lewat Repository.
  * Tidak ada retry otomatis: pemanggil menentukan sikap saat timeout.
  */
 interface ActivityRepository {
     fun currentUserId(): String?
     suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
     suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
+    suspend fun cancelActivity(activityId: String): String
     suspend fun fetchActivity(activityId: String): ActivityDto?
 }
 
@@ -83,6 +98,15 @@ class SupabaseActivityRepository : ActivityRepository {
             parameters = ActivityRpcParams.forEdit(activityId, payload)
         )
         return json.decodeFromString<ActivityDto>(response.data)
+    }
+
+    override suspend fun cancelActivity(activityId: String): String {
+        val response = client.postgrest.rpc(
+            function = "cancel_activity",
+            parameters = ActivityRpcParams.forCancel(activityId)
+        )
+        val ack = json.decodeFromString<CancelActivityAckDto>(response.data)
+        return ack.status ?: "cancelled"
     }
 
     /** Hasil `[]` berarti tidak tersedia / hidden (RLS), bukan error. */
