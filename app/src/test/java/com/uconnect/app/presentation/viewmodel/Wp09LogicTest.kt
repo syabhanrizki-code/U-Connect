@@ -1,10 +1,10 @@
 package com.uconnect.app.presentation.viewmodel
 
 import com.uconnect.app.core.components.ActivityStatusUi
-import com.uconnect.app.data.model.ActivityDto
-import com.uconnect.app.data.model.PublicProfileDto
+import com.uconnect.app.data.model.MyActivityDto
 import com.uconnect.app.data.repository.ActivityParticipantDto
 import com.uconnect.app.data.repository.ActivityRpcParams
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,17 +52,17 @@ class Wp09LogicTest {
 
     @Test
     fun `hidden activity in MyActivities becomes placeholder without title or location`() {
-        val hiddenDto = ActivityDto(
+        val hiddenDto = MyActivityDto(
             id = "act-hidden",
-            createdBy = "u1",
-            title = "Rahasia Judul",
-            description = "Rahasia Deskripsi",
-            type = "open_activity",
-            category = "academic",
-            startAt = "2026-12-26T08:00:00+07:00",
-            endAt = "2026-12-26T10:00:00+07:00",
-            location = "Rahasia Lokasi",
-            status = "published",
+            createdBy = null,
+            title = null,
+            description = null,
+            type = null,
+            category = null,
+            startAt = null,
+            endAt = null,
+            location = null,
+            status = null,
             isHidden = true,
             effectiveStatus = "hidden"
         )
@@ -73,8 +73,38 @@ class Wp09LogicTest {
     }
 
     @Test
+    fun `decodes hidden MyActivityDto JSON with null fields without SerializationException`() {
+        val rawJson = """
+            [
+              {
+                "id": "act-hidden-json",
+                "created_by": null,
+                "title": null,
+                "description": null,
+                "type": null,
+                "category": null,
+                "start_at": null,
+                "end_at": null,
+                "location": null,
+                "status": null,
+                "is_hidden": true,
+                "effective_status": "hidden",
+                "server_now": "2026-12-25T10:00:00Z"
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<List<MyActivityDto>>(rawJson)
+        assertEquals(1, decoded.size)
+        val ui = MyActivitiesLogic.toUiItem(decoded.first(), null)
+        assertTrue(ui.isHiddenPlaceholder)
+        assertEquals("", ui.title)
+        assertEquals("", ui.location)
+    }
+
+    @Test
     fun `ended and cancelled statuses are preserved in MyActivities`() {
-        val endedDto = ActivityDto(
+        val endedDto = MyActivityDto(
             id = "act-ended",
             createdBy = "u1",
             title = "Lama",

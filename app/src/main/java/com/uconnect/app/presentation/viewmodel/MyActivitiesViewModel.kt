@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.uconnect.app.core.components.ActivityStatusUi
 import com.uconnect.app.core.components.ActivityTypeUi
 import com.uconnect.app.data.model.ActivityDto
+import com.uconnect.app.data.model.MyActivityDto
 import com.uconnect.app.data.repository.ActivityRepository
 import com.uconnect.app.data.repository.AuthRepository
 import io.github.jan.supabase.exceptions.RestException
@@ -50,9 +51,9 @@ object MyActivitiesLogic {
      * Item hidden (is_hidden == true atau effective_status == "hidden")
      * diubah menjadi placeholder tanpa membocorkan judul, deskripsi, atau lokasi.
      */
-    fun toUiItem(dto: ActivityDto, fallbackServerNow: String?): MyActivityItemUi {
+    fun toUiItem(dto: MyActivityDto, fallbackServerNow: String?): MyActivityItemUi {
         val isHidden = dto.isHidden || dto.effectiveStatus.equals("hidden", ignoreCase = true)
-        if (isHidden) {
+        if (isHidden || dto.title == null || dto.startAt == null || dto.endAt == null) {
             return MyActivityItemUi(
                 id = dto.id,
                 isHiddenPlaceholder = true,
@@ -64,8 +65,25 @@ object MyActivitiesLogic {
                 location = ""
             )
         }
-        val base = ActivityDiscoveryLogic.toUiItem(dto)
-        val statusUi = ActivityDetailLogic.resolveStatus(dto, dto.serverNow ?: fallbackServerNow)
+        val activityDto = ActivityDto(
+            id = dto.id,
+            createdBy = dto.createdBy.orEmpty(),
+            title = dto.title,
+            description = dto.description.orEmpty(),
+            type = dto.type ?: "open_activity",
+            category = dto.category ?: "other",
+            startAt = dto.startAt,
+            endAt = dto.endAt,
+            location = dto.location.orEmpty(),
+            status = dto.status ?: "published",
+            isHidden = dto.isHidden,
+            createdAt = dto.createdAt,
+            updatedAt = dto.updatedAt,
+            effectiveStatus = dto.effectiveStatus,
+            serverNow = dto.serverNow
+        )
+        val base = ActivityDiscoveryLogic.toUiItem(activityDto)
+        val statusUi = ActivityDetailLogic.resolveStatus(activityDto, dto.serverNow ?: fallbackServerNow)
         return MyActivityItemUi(
             id = base.id,
             isHiddenPlaceholder = false,

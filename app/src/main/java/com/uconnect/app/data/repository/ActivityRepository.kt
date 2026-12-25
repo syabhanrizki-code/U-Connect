@@ -2,6 +2,7 @@ package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
 import com.uconnect.app.data.model.ActivityDto
+import com.uconnect.app.data.model.MyActivityDto
 import com.uconnect.app.data.model.PublicProfileDto
 import com.uconnect.app.presentation.viewmodel.ActivityFormPayload
 import io.github.jan.supabase.auth.auth
@@ -134,7 +135,7 @@ interface ActivityRepository {
         kind: String,
         limit: Int = 20,
         offset: Int = 0
-    ): List<ActivityDto>
+    ): List<MyActivityDto>
     suspend fun createActivity(payload: ActivityFormPayload): ActivityDto
     suspend fun editActivity(activityId: String, payload: ActivityFormPayload): ActivityDto
     suspend fun cancelActivity(activityId: String): String
@@ -191,7 +192,7 @@ class SupabaseActivityRepository : ActivityRepository {
         kind: String,
         limit: Int,
         offset: Int
-    ): List<ActivityDto> {
+    ): List<MyActivityDto> {
         val response = client.postgrest.rpc(
             function = "get_my_activities",
             parameters = ActivityRpcParams.forMyActivities(
@@ -200,7 +201,7 @@ class SupabaseActivityRepository : ActivityRepository {
                 offset = offset
             )
         )
-        return json.decodeFromString<List<ActivityDto>>(response.data)
+        return json.decodeFromString<List<MyActivityDto>>(response.data)
     }
 
     override suspend fun createActivity(payload: ActivityFormPayload): ActivityDto {
