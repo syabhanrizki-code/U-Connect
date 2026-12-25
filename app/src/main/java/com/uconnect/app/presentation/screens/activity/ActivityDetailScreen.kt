@@ -65,6 +65,7 @@ fun ActivityDetailScreen(
     onJoinClick: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
     onDismissParticipationError: () -> Unit = {},
+    onViewParticipantsClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCancelDialog by remember { mutableStateOf(false) }
@@ -356,6 +357,13 @@ fun ActivityDetailScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+
+                    OutlinedButton(
+                        onClick = { onViewParticipantsClick(activity.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Lihat Daftar Peserta")
                     }
 
                     if (uiState.canManageOwnerActions) {
