@@ -1473,6 +1473,23 @@
         },
         {
           "name": "WP-13 Create Report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const report = pm.response.json();",
+                  "pm.test(\"report acknowledgement is valid\", () => {",
+                  "  pm.expect(report.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(report.status).to.eql(\"pending\");",
+                  "});",
+                  "pm.environment.set(\"REPORT_ID\", report.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -1495,6 +1512,230 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"p_post_id\": null,\n  \"p_comment_id\": \"{{COMMENT_ID}}\",\n  \"p_reason\": \"Konten tidak sesuai\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_report",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_report"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-13 Create Report - Post Target",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"post report is pending\", () => pm.expect(pm.response.json().status).to.eql(\"pending\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_comment_id\": null,\n  \"p_reason\": \"Konten uji\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_report",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_report"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-13 Create Report - No Target Invalid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"missing target is rejected\", () => pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": null,\n  \"p_comment_id\": null,\n  \"p_reason\": \"Konten uji\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_report",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_report"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-13 Create Report - Both Targets Invalid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"two targets are rejected\", () => pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": \"{{POST_ID}}\",\n  \"p_comment_id\": \"{{COMMENT_ID}}\",\n  \"p_reason\": \"Konten uji\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/rest/v1/rpc/create_report",
+              "host": [
+                "{{BASE_URL}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "rpc",
+                "create_report"
+              ]
+            }
+          }
+        },
+        {
+          "name": "WP-13 Create Report - Whitespace Reason Invalid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"whitespace reason is rejected\", () => pm.expect(pm.response.json().message).to.eql(\"INVALID_INPUT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{PUBLISHABLE_KEY}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{TOKEN_A}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_post_id\": null,\n  \"p_comment_id\": \"{{COMMENT_ID}}\",\n  \"p_reason\": \"\\n\\t\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
