@@ -1,6 +1,19 @@
 package com.uconnect.app.core.navigation
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.uconnect.app.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -48,11 +62,13 @@ import com.uconnect.app.presentation.screens.activity.ActivityParticipantsScreen
 import com.uconnect.app.presentation.screens.activity.MyActivitiesScreen
 import com.uconnect.app.presentation.screens.auth.LoginScreen
 import com.uconnect.app.presentation.screens.auth.RegisterScreen
+import com.uconnect.app.presentation.screens.auth.WelcomeOnboardingScreen
 import com.uconnect.app.presentation.screens.discussion.CreateEditPostScreen
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
+import com.uconnect.app.presentation.screens.profile.ProfileOnboardingScreen
 import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModel
 import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModelFactory
@@ -85,6 +101,7 @@ import com.uconnect.app.presentation.viewmodel.NotificationViewModelFactory
 import kotlinx.coroutines.launch
 
 private object Routes {
+    const val WELCOME = "welcome"
     const val LOGIN = "login"
     const val REGISTER = "register"
     const val VERIFY_EMAIL = "verify_email"
@@ -160,11 +177,19 @@ fun AppNavHost(gate: Gate? = null) {
         }
     }
 
+    val context = LocalContext.current
+    val welcomePrefs = remember(context) {
+        context.getSharedPreferences("uconnect_onboarding", Context.MODE_PRIVATE)
+    }
+    val hasSeenWelcome = remember(welcomePrefs) {
+        welcomePrefs.getBoolean("welcome_seen", false)
+    }
+
     // HALAMAN AWAL BERDASARKAN STATUS AKUN
     val startDestination = when (gate) {
-        null -> Routes.LOGIN
+        null -> if (hasSeenWelcome) Routes.LOGIN else Routes.WELCOME
         Gate.VERIFY_EMAIL -> Routes.VERIFY_EMAIL
-        Gate.PENDING -> Routes.PENDING
+        Gate.PENDING -> Routes.ONBOARDING
         Gate.ACTIVE -> Routes.HOME
         Gate.REJECTED -> Routes.REJECTED
         Gate.RESTRICTED -> Routes.RESTRICTED
@@ -217,7 +242,7 @@ fun AppNavHost(gate: Gate? = null) {
 
         val destination = when (uiState.destinationGate) {
             Gate.VERIFY_EMAIL -> Routes.VERIFY_EMAIL
-            Gate.PENDING -> Routes.PENDING
+            Gate.PENDING -> Routes.ONBOARDING
             Gate.ACTIVE -> Routes.HOME
             Gate.REJECTED -> Routes.REJECTED
             Gate.RESTRICTED -> Routes.RESTRICTED
@@ -242,6 +267,19 @@ fun AppNavHost(gate: Gate? = null) {
         navController = navController,
         startDestination = startDestination
     ) {
+
+        // WELCOME ONBOARDING (Perkenalan U-Connect sebelum Login)
+        composable(Routes.WELCOME) {
+            WelcomeOnboardingScreen(
+                onFinish = {
+                    welcomePrefs.edit().putBoolean("welcome_seen", true).apply()
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.WELCOME) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
 
         // LOGIN
         composable(Routes.LOGIN) {
@@ -327,11 +365,46 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // ONBOARDING
+        // ONBOARDING (Lengkapi Profil untuk akun pending -> otomatis masuk Beranda saat active)
         composable(Routes.ONBOARDING) {
-            OnboardingPlaceholderScreen(
-                onBack = {
-                    navController.popBackStack()
+            val profileRepository = remember {
+                SupabaseProfileRepository()
+            }
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModelFactory(
+                    authRepository,
+                    profileRepository
+                )
+            )
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(profileUiState.me?.status) {
+                if (profileUiState.me?.status.equals("active", ignoreCase = true)) {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            ProfileOnboardingScreen(
+                uiState = profileUiState,
+                onLoad = { profileViewModel.loadMyProfile() },
+                onSave = { name, faculty, program, cohort, npm ->
+                    profileViewModel.saveProfile(
+                        name = name,
+                        faculty = faculty,
+                        program = program,
+                        cohort = cohort,
+                        npm = npm
+                    )
+                },
+                onBack = if (navController.previousBackStackEntry != null) {
+                    { navController.popBackStack() }
+                } else {
+                    null
                 },
                 onLogout = onLogout
             )
@@ -1085,6 +1158,7 @@ private fun PendingStatusScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color(0xFFF0FDF4))
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1092,24 +1166,49 @@ private fun PendingStatusScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                "Menunggu Persetujuan",
-                style = MaterialTheme.typography.headlineSmall
+            Image(
+                painter = painterResource(id = R.drawable.uconnect_logo_mark),
+                contentDescription = "Logo U-Connect",
+                modifier = Modifier.size(72.dp)
             )
 
-            Text(
-                "Akun kamu sedang menunggu pemeriksaan administrator."
-            )
-
-            Button(
-                onClick = onContinueOnboarding,
-                modifier = Modifier.fillMaxWidth()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFB7D3C4))
             ) {
-                Text("Lanjutkan Onboarding")
-            }
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Menunggu Persetujuan",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F291E)
+                    )
 
-            TextButton(onClick = onLogout) {
-                Text("Keluar")
+                    Text(
+                        text = "Akun kamu sedang menunggu pemeriksaan administrator. " +
+                                "Pastikan data profil dan NPM sudah dilengkapi.",
+                        textAlign = TextAlign.Center,
+                        color = Color(0xFF46534D)
+                    )
+
+                    Button(
+                        onClick = onContinueOnboarding,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Lengkapi Profil")
+                    }
+
+                    TextButton(onClick = onLogout) {
+                        Text("Keluar")
+                    }
+                }
             }
         }
     }
@@ -1143,43 +1242,6 @@ private fun AccountStatusScreen(
                 onClick = onLogout,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Keluar")
-            }
-        }
-    }
-}
-
-// ONBOARDING PLACEHOLDER
-@Composable
-private fun OnboardingPlaceholderScreen(
-    onBack: () -> Unit,
-    onLogout: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                "Onboarding",
-                style = MaterialTheme.typography.headlineSmall
-            )
-
-            Text(
-                "Halaman ini masih sementara. " +
-                        "Menunggu integrasi UI-15 dari tim."
-            )
-
-            Button(onClick = onBack) {
-                Text("Kembali")
-            }
-
-            TextButton(onClick = onLogout) {
                 Text("Keluar")
             }
         }
