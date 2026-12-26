@@ -133,5 +133,23 @@ class ActivityFormValidatorTest {
         val editJson = ActivityRpcParams.forEdit("act-123", payload)
         assertFalse(editJson.containsKey("p_type"))
         assertTrue(editJson.containsKey("p_activity_id"))
+        assertFalse(editJson.containsKey("p_poster_path"))
+        assertFalse(editJson.containsKey("p_clear_poster"))
+    }
+
+    @Test
+    fun `rpc forCreate and forEdit include optional poster params only when set`() {
+        val basePayload = ActivityFormValidator.validate(validState(), fixedNow).getOrThrow()
+
+        val createNoPoster = ActivityRpcParams.forCreate(basePayload)
+        assertFalse(createNoPoster.containsKey("p_poster_path"))
+
+        val withPoster = basePayload.copy(posterPath = "uid-1/poster-1.jpg")
+        val createWithPoster = ActivityRpcParams.forCreate(withPoster)
+        assertTrue(createWithPoster.containsKey("p_poster_path"))
+
+        val editClearPoster = ActivityRpcParams.forEdit("act-123", basePayload.copy(clearPoster = true))
+        assertTrue(editClearPoster.containsKey("p_clear_poster"))
+        assertFalse(editClearPoster.containsKey("p_poster_path"))
     }
 }

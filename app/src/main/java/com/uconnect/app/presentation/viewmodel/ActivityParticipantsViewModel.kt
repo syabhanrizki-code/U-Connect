@@ -17,7 +17,8 @@ data class ParticipantItemUi(
     val userId: String,
     val name: String?,
     val program: String?,
-    val cohort: String?
+    val cohort: String?,
+    val photoPath: String? = null
 )
 
 data class ActivityParticipantsUiState(
@@ -38,7 +39,8 @@ object ActivityParticipantsLogic {
             userId = dto.userId,
             name = profile?.name,
             program = profile?.program,
-            cohort = profile?.cohort?.toString()
+            cohort = profile?.cohort?.toString(),
+            photoPath = profile?.photoPath
         )
     }
 

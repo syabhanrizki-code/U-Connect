@@ -173,6 +173,7 @@ fun HomeScreen(
                             categoryLabel = activity.categoryLabel,
                             timeWibLabel = activity.timeWibLabel,
                             location = activity.location,
+                            posterPath = activity.posterPath,
                             onClick = { onActivityClick(activity.id) }
                         )
                     }
@@ -226,6 +227,8 @@ fun HomeScreen(
                             title = post.title,
                             bodySnippet = post.bodySnippet,
                             commentCount = post.commentCount,
+                            authorPhotoPath = post.authorPhotoPath,
+                            latestReply = post.latestReply,
                             onClick = { onDiscussionClick(post.id) }
                         )
                     }

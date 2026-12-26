@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
@@ -67,8 +68,9 @@ fun DiscussionFeedScreen(
                 title = {
                     Text(
                         text = "Diskusi Kampus",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 },
                 actions = {
@@ -210,7 +212,9 @@ fun DiscussionFeedScreen(
                             categoryLabel = post.categoryLabel,
                             title = post.title,
                             bodySnippet = post.body,
+                            commentCount = post.commentCount,
                             authorPhotoPath = post.authorPhotoPath,
+                            latestReply = post.latestReply,
                             onClick = { onPostClick(post.id) }
                         )
                     }

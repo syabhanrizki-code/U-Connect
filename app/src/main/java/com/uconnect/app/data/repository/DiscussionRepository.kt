@@ -18,7 +18,10 @@ import kotlinx.serialization.json.put
 
 data class ForumPostItem(
     val post: PostDto,
-    val author: ProfileDto?
+    val author: ProfileDto?,
+    val commentCount: Int = 0,
+    val latestComment: CommentDto? = null,
+    val latestCommentAuthor: ProfileDto? = null
 )
 
 data class ForumCommentItem(
@@ -56,9 +59,44 @@ class DiscussionRepository {
         val posts = json.decodeFromString<List<PostDto>>(response.data)
         if (posts.isEmpty()) return emptyList()
 
-        val profiles = fetchPublicProfiles(posts.map { it.authorId }.distinct())
+        val commentsByPost = fetchCommentsForPosts(posts.map { it.id })
+        val userIds = buildSet {
+            posts.forEach { add(it.authorId) }
+            commentsByPost.values.forEach { list ->
+                list.firstOrNull()?.let { add(it.authorId) }
+            }
+        }.toList()
+        val profiles = fetchPublicProfiles(userIds)
+
         return posts.map { post ->
-            ForumPostItem(post = post, author = profiles[post.authorId])
+            val postComments = commentsByPost[post.id].orEmpty()
+            val latest = postComments.firstOrNull()
+            ForumPostItem(
+                post = post,
+                author = profiles[post.authorId],
+                commentCount = postComments.size,
+                latestComment = latest,
+                latestCommentAuthor = latest?.let { profiles[it.authorId] }
+            )
+        }
+    }
+
+    private suspend fun fetchCommentsForPosts(postIds: List<String>): Map<String, List<CommentDto>> {
+        if (postIds.isEmpty()) return emptyMap()
+        return try {
+            val response = client.postgrest.from("discussion_comments")
+                .select {
+                    filter {
+                        isIn("post_id", postIds)
+                    }
+                    order("created_at", Order.DESCENDING)
+                    order("id", Order.DESCENDING)
+                }
+            json.decodeFromString<List<CommentDto>>(response.data).groupBy { it.postId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

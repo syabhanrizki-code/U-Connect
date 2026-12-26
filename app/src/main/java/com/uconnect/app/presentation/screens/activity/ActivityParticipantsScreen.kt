@@ -1,5 +1,6 @@
 package com.uconnect.app.presentation.screens.activity
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -41,6 +45,7 @@ import com.uconnect.app.presentation.viewmodel.ActivityParticipantsUiState
  * UI-08: Daftar Peserta Kegiatan (WP-09).
  * Tidak menampilkan NPM/email dan tidak menampilkan jumlah total peserta saat halaman parsial.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityParticipantsScreen(
     uiState: ActivityParticipantsUiState,
@@ -64,23 +69,32 @@ fun ActivityParticipantsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = UConnectSpacing.sm, vertical = UConnectSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_arrow_back),
-                        contentDescription = "Kembali"
-                    )
-                }
-                Text(
-                    text = "Daftar Peserta",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_arrow_back),
+                                contentDescription = "Kembali"
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = "Daftar Peserta",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 )
             }
         }
@@ -130,7 +144,11 @@ fun ActivityParticipantsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
-                    contentPadding = PaddingValues(bottom = UConnectSpacing.xxl)
+                    contentPadding = PaddingValues(
+                        horizontal = UConnectSpacing.lg,
+                        vertical = UConnectSpacing.md
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
                         items = uiState.items,
@@ -139,9 +157,9 @@ fun ActivityParticipantsScreen(
                         ParticipantListItem(
                             name = participant.name,
                             program = participant.program,
-                            cohort = participant.cohort
+                            cohort = participant.cohort,
+                            photoPath = participant.photoPath
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
 
                     if (uiState.isLoadingMore) {

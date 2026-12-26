@@ -1,6 +1,7 @@
 package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
+import com.uconnect.app.core.utils.ProcessedActivityPoster
 import com.uconnect.app.data.model.ActivityDto
 import com.uconnect.app.data.model.MyActivityDto
 import com.uconnect.app.data.model.PublicProfileDto
@@ -9,6 +10,8 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,6 +19,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 @Serializable
 data class CancelActivityAckDto(
@@ -71,6 +75,9 @@ object ActivityRpcParams {
             put("p_start_at", payload.startAtIso)
             put("p_end_at", payload.endAtIso)
             put("p_location", payload.location)
+            payload.posterPath?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                put("p_poster_path", it)
+            }
         }
     }
 
@@ -87,6 +94,13 @@ object ActivityRpcParams {
             put("p_start_at", payload.startAtIso)
             put("p_end_at", payload.endAtIso)
             put("p_location", payload.location)
+            if (payload.clearPoster) {
+                put("p_clear_poster", true)
+            } else {
+                payload.posterPath?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    put("p_poster_path", it)
+                }
+            }
         }
     }
 
@@ -159,6 +173,9 @@ interface ActivityRepository {
     suspend fun leaveActivity(activityId: String)
     suspend fun isUserJoined(activityId: String, userId: String): Boolean
     suspend fun fetchActivity(activityId: String): ActivityDto?
+    suspend fun uploadActivityPoster(userId: String, poster: ProcessedActivityPoster): String {
+        throw UnsupportedOperationException("Upload poster belum tersedia pada implementasi ini.")
+    }
 }
 
 class SupabaseActivityRepository : ActivityRepository {
@@ -282,5 +299,31 @@ class SupabaseActivityRepository : ActivityRepository {
             filter { eq("id", activityId) }
         }
         return json.decodeFromString<List<ActivityDto>>(response.data).firstOrNull()
+    }
+
+    override suspend fun uploadActivityPoster(
+        userId: String,
+        poster: ProcessedActivityPoster
+    ): String {
+        require(userId.isNotBlank()) { "ID pengguna tidak valid." }
+        require(poster.bytes.isNotEmpty()) { "Data poster kosong." }
+        require(poster.bytes.size <= 2 * 1024 * 1024) { "Ukuran poster melebihi 2 MiB." }
+
+        val path = "$userId/${UUID.randomUUID()}.${poster.extension}"
+        val contentType = when (poster.mimeType) {
+            "image/jpeg" -> ContentType.Image.JPEG
+            "image/png" -> ContentType.Image.PNG
+            "image/webp" -> ContentType("image", "webp")
+            else -> throw IllegalArgumentException("Format poster tidak didukung.")
+        }
+
+        client.storage
+            .from("activity-posters")
+            .upload(path, poster.bytes) {
+                upsert = false
+                this.contentType = contentType
+            }
+
+        return path
     }
 }

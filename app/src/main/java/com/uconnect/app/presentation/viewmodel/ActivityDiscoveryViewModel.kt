@@ -28,7 +28,8 @@ data class DiscoveryActivityItem(
     val status: ActivityStatusUi,
     val categoryLabel: String,
     val timeWibLabel: String,
-    val location: String
+    val location: String,
+    val posterPath: String? = null
 )
 
 data class ActivityDiscoveryUiState(
@@ -87,7 +88,8 @@ object ActivityDiscoveryLogic {
             status = statusUi,
             categoryLabel = ActivityCategoryOption.fromApi(dto.category).label,
             timeWibLabel = timeLabel,
-            location = dto.location
+            location = dto.location,
+            posterPath = dto.posterPath
         )
     }
 

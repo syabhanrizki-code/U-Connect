@@ -2,6 +2,7 @@ package com.uconnect.app.data.repository
 
 import com.uconnect.app.core.config.SupabaseClientProvider
 import com.uconnect.app.data.model.ActivityDto
+import com.uconnect.app.data.model.CommentDto
 import com.uconnect.app.data.model.MeDto
 import com.uconnect.app.data.model.PostDto
 import com.uconnect.app.data.model.ProfileDto
@@ -17,7 +18,10 @@ import kotlinx.serialization.json.put
 
 data class DiscussionPostWithAuthor(
     val post: PostDto,
-    val author: ProfileDto?
+    val author: ProfileDto?,
+    val commentCount: Int = 0,
+    val latestComment: CommentDto? = null,
+    val latestCommentAuthor: ProfileDto? = null
 )
 
 class HomeRepository {
@@ -53,14 +57,44 @@ class HomeRepository {
         val posts = json.decodeFromString<List<PostDto>>(response.data)
         if (posts.isEmpty()) return emptyList()
 
-        val authorIds = posts.map { it.authorId }.distinct()
-        val profilesById = fetchPublicProfiles(authorIds)
+        val commentsByPost = fetchCommentsForPosts(posts.map { it.id })
+        val userIds = buildSet {
+            posts.forEach { add(it.authorId) }
+            commentsByPost.values.forEach { list ->
+                list.firstOrNull()?.let { add(it.authorId) }
+            }
+        }.toList()
+        val profilesById = fetchPublicProfiles(userIds)
 
         return posts.map { post ->
+            val postComments = commentsByPost[post.id].orEmpty()
+            val latest = postComments.firstOrNull()
             DiscussionPostWithAuthor(
                 post = post,
-                author = profilesById[post.authorId]
+                author = profilesById[post.authorId],
+                commentCount = postComments.size,
+                latestComment = latest,
+                latestCommentAuthor = latest?.let { profilesById[it.authorId] }
             )
+        }
+    }
+
+    private suspend fun fetchCommentsForPosts(postIds: List<String>): Map<String, List<CommentDto>> {
+        if (postIds.isEmpty()) return emptyMap()
+        return try {
+            val response = client.postgrest.from("discussion_comments")
+                .select {
+                    filter {
+                        isIn("post_id", postIds)
+                    }
+                    order("created_at", Order.DESCENDING)
+                    order("id", Order.DESCENDING)
+                }
+            json.decodeFromString<List<CommentDto>>(response.data).groupBy { it.postId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

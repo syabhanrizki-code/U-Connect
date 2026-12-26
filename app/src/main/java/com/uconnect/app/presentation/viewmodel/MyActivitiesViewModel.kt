@@ -30,7 +30,8 @@ data class MyActivityItemUi(
     val status: ActivityStatusUi,
     val categoryLabel: String,
     val timeWibLabel: String,
-    val location: String
+    val location: String,
+    val posterPath: String? = null
 )
 
 data class MyActivitiesUiState(
@@ -75,6 +76,7 @@ object MyActivitiesLogic {
             startAt = dto.startAt,
             endAt = dto.endAt,
             location = dto.location.orEmpty(),
+            posterPath = dto.posterPath,
             status = dto.status ?: "published",
             isHidden = dto.isHidden,
             createdAt = dto.createdAt,
@@ -92,7 +94,8 @@ object MyActivitiesLogic {
             status = statusUi,
             categoryLabel = base.categoryLabel,
             timeWibLabel = base.timeWibLabel,
-            location = base.location
+            location = base.location,
+            posterPath = base.posterPath
         )
     }
 

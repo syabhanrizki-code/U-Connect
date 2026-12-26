@@ -2,6 +2,7 @@ package com.uconnect.app.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uconnect.app.core.utils.ProcessedActivityPoster
 import com.uconnect.app.data.repository.ActivityRepository
 import com.uconnect.app.data.repository.AuthRepository
 import io.github.jan.supabase.exceptions.RestException
@@ -60,7 +61,9 @@ data class ActivityFormPayload(
     val type: String?,
     val category: String,
     val startAtIso: String,
-    val endAtIso: String
+    val endAtIso: String,
+    val posterPath: String? = null,
+    val clearPoster: Boolean = false
 )
 
 data class ActivityFormUiState(
@@ -78,6 +81,9 @@ data class ActivityFormUiState(
     val startTimeWib: String = "",
     val endDateWib: String = "",
     val endTimeWib: String = "",
+    val existingPosterPath: String? = null,
+    val pendingPoster: ProcessedActivityPoster? = null,
+    val removeExistingPoster: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
@@ -277,7 +283,10 @@ class ActivityFormViewModel(
                             startDateWib = startWib?.first.orEmpty(),
                             startTimeWib = startWib?.second.orEmpty(),
                             endDateWib = endWib?.first.orEmpty(),
-                            endTimeWib = endWib?.second.orEmpty()
+                            endTimeWib = endWib?.second.orEmpty(),
+                            existingPosterPath = activity.posterPath,
+                            pendingPoster = null,
+                            removeExistingPoster = false
                         )
                     }
                 } else {
@@ -347,17 +356,51 @@ class ActivityFormViewModel(
         _uiState.update { it.copy(endTimeWib = value, errorMessage = null) }
     }
 
+    fun onPosterSelected(poster: ProcessedActivityPoster) {
+        _uiState.update {
+            it.copy(
+                pendingPoster = poster,
+                removeExistingPoster = false,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun onPosterRemoved() {
+        _uiState.update { current ->
+            current.copy(
+                pendingPoster = null,
+                removeExistingPoster = current.existingPosterPath != null,
+                errorMessage = null
+            )
+        }
+    }
+
     /** Kirim form ke Supabase RPC create_activity / edit_activity melalui [ActivityRepository]. */
     fun submitToRepository() {
         val repo = activityRepository ?: return
         val current = _uiState.value
         submit(
             onExecute = { payload ->
+                val finalPayload = when {
+                    current.pendingPoster != null -> {
+                        val uid = repo.currentUserId()
+                            ?: authRepository?.getMe()?.id
+                            ?: throw IllegalStateException("Sesi berakhir. Silakan masuk ulang.")
+                        val uploadedPath = repo.uploadActivityPoster(uid, current.pendingPoster)
+                        payload.copy(posterPath = uploadedPath, clearPoster = false)
+                    }
+                    current.mode == ActivityFormMode.EDIT && current.removeExistingPoster -> {
+                        payload.copy(posterPath = null, clearPoster = true)
+                    }
+                    else -> payload
+                }
+
                 val result = if (current.mode == ActivityFormMode.CREATE) {
-                    repo.createActivity(payload)
+                    repo.createActivity(finalPayload)
                 } else {
                     val targetId = requireNotNull(current.activityId) { "ID kegiatan tidak valid." }
-                    repo.editActivity(targetId, payload)
+                    repo.editActivity(targetId, finalPayload)
                 }
                 _uiState.update { it.copy(savedActivityId = result.id) }
             },
@@ -461,6 +504,12 @@ class ActivityFormViewModel(
                     "Kegiatan sudah berakhir atau dibatalkan sehingga tidak dapat diubah."
                 else -> "Terjadi kesalahan server. Periksa daftar aktivitas sebelum mengirim ulang."
             }
+        }
+        val rawMsg = e.message.orEmpty()
+        if (rawMsg.contains("activity-posters", ignoreCase = true) ||
+            rawMsg.contains("Bucket not found", ignoreCase = true)
+        ) {
+            return "Bucket poster kegiatan belum aktif di server (migration 004g belum diterapkan). Kamu tetap bisa menyimpan kegiatan tanpa poster."
         }
         return e.message ?: "Gagal menyimpan kegiatan. Silakan coba lagi."
     }

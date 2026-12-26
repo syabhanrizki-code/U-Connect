@@ -294,10 +294,11 @@ fun DiscussionDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -386,6 +387,10 @@ fun DiscussionDetailScreen(
                     }
                 }
             )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+            }
         },
         bottomBar = {
             if (loadedState != null) {

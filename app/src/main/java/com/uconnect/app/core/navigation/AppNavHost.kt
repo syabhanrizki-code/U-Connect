@@ -80,6 +80,7 @@ import com.uconnect.app.presentation.screens.discussion.DiscussionDetailScreen
 import com.uconnect.app.presentation.screens.discussion.DiscussionDetailUiState
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedScreen
 import com.uconnect.app.presentation.screens.home.HomeScreen
+import com.uconnect.app.presentation.screens.profile.ProfileInfoScreen
 import com.uconnect.app.presentation.screens.profile.ProfileOnboardingScreen
 import com.uconnect.app.presentation.screens.profile.ProfileScreen
 import com.uconnect.app.presentation.viewmodel.ActivityDetailViewModel
@@ -125,6 +126,7 @@ private object Routes {
     const val ACTIVITY = "activity"
     const val DISCUSSION = "discussion"
     const val PROFILE = "profile"
+    const val PROFILE_INFO = "profile_info"
     const val NOTIFICATION = "notification"
     const val ACTIVITY_DETAIL = "activity_detail/{activityId}"
     const val ACTIVITY_PARTICIPANTS = "activity_participants/{activityId}"
@@ -594,12 +596,10 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PROFILE - WP02 + WP03
-        composable(Routes.PROFILE) {
-
-            val profileRepository = remember {
-                SupabaseProfileRepository()
-            }
+        // PROFILE - WP02 + WP03 + Embedded Aktivitas Saya (WP-09)
+        composable(Routes.PROFILE) { backStackEntry ->
+            val profileRepository = remember { SupabaseProfileRepository() }
+            val activityRepository = remember { SupabaseActivityRepository() }
 
             val profileViewModel: ProfileViewModel = viewModel(
                 factory = ProfileViewModelFactory(
@@ -607,39 +607,82 @@ fun AppNavHost(gate: Gate? = null) {
                     profileRepository
                 )
             )
+            val myActivitiesViewModel: MyActivitiesViewModel = viewModel(
+                factory = MyActivitiesViewModelFactory(
+                    authRepository = authRepository,
+                    activityRepository = activityRepository
+                )
+            )
 
-            val profileUiState by
-            profileViewModel.uiState.collectAsStateWithLifecycle()
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+            val myActivitiesUiState by myActivitiesViewModel.uiState.collectAsStateWithLifecycle()
+            val requireGate by myActivitiesViewModel.requireStatusGate.collectAsStateWithLifecycle()
+
+            val shouldRefreshProfile by backStackEntry.savedStateHandle
+                .getStateFlow("profile_refresh", false)
+                .collectAsStateWithLifecycle()
+            val shouldRefreshMyActivities by backStackEntry.savedStateHandle
+                .getStateFlow("my_activities_refresh", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(shouldRefreshProfile) {
+                if (shouldRefreshProfile) {
+                    profileViewModel.loadMyProfile()
+                    backStackEntry.savedStateHandle["profile_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(shouldRefreshMyActivities) {
+                if (shouldRefreshMyActivities) {
+                    myActivitiesViewModel.refresh()
+                    backStackEntry.savedStateHandle["my_activities_refresh"] = false
+                }
+            }
+
+            LaunchedEffect(requireGate) {
+                if (requireGate) onLogout()
+            }
 
             ProfileScreen(
                 uiState = profileUiState,
+                myActivitiesUiState = myActivitiesUiState,
+                onLoad = { profileViewModel.loadMyProfile() },
+                onEditProfileClick = { navController.navigate(Routes.PROFILE_INFO) },
+                onActivityTabSelected = myActivitiesViewModel::selectTab,
+                onRetryActivities = myActivitiesViewModel::refresh,
+                onLoadMoreActivities = myActivitiesViewModel::loadMore,
+                onActivityClick = { id -> navController.navigate("activity_detail/$id") },
+                onLogout = onLogout,
+                onTabSelected = { route -> navigateToTab(navController, route) }
+            )
+        }
 
-                onLoad = {
-                    profileViewModel.loadMyProfile()
-                },
+        // PROFILE INFO & EDIT (Informasi Profil + Ganti Foto)
+        composable(Routes.PROFILE_INFO) {
+            val profileRepository = remember { SupabaseProfileRepository() }
+            val profileViewModel: ProfileViewModel = viewModel(
+                factory = ProfileViewModelFactory(
+                    authRepository,
+                    profileRepository
+                )
+            )
+            val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
+            ProfileInfoScreen(
+                uiState = profileUiState,
+                onLoad = { profileViewModel.loadMyProfile() },
                 onSave = { name, faculty, program, cohort, npm ->
-                    profileViewModel.saveProfile(
-                        name,
-                        faculty,
-                        program,
-                        cohort,
-                        npm
-                    )
+                    profileViewModel.saveProfile(name, faculty, program, cohort, npm)
                 },
-
                 onUploadPhoto = { photo ->
                     profileViewModel.uploadProfilePhoto(photo)
                 },
-
-                onLogout = onLogout,
-
-                onTabSelected = { route ->
-                    navigateToTab(navController, route)
-                },
-
-                onMyActivitiesClick = {
-                    navController.navigate(Routes.MY_ACTIVITIES)
+                onBack = {
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["profile_refresh"] = true
+                    }
+                    navController.popBackStack()
                 }
             )
         }
@@ -738,6 +781,10 @@ fun AppNavHost(gate: Gate? = null) {
                         }
                         runCatching {
                             navController.getBackStackEntry(Routes.MY_ACTIVITIES)
+                                .savedStateHandle["my_activities_refresh"] = true
+                        }
+                        runCatching {
+                            navController.getBackStackEntry(Routes.PROFILE)
                                 .savedStateHandle["my_activities_refresh"] = true
                         }
                     }
@@ -873,6 +920,8 @@ fun AppNavHost(gate: Gate? = null) {
                 onStartTimeChange = formViewModel::onStartTimeChange,
                 onEndDateChange = formViewModel::onEndDateChange,
                 onEndTimeChange = formViewModel::onEndTimeChange,
+                onPosterSelected = formViewModel::onPosterSelected,
+                onPosterRemoved = formViewModel::onPosterRemoved,
                 onSubmit = formViewModel::submitToRepository,
                 onBack = { navController.popBackStack() }
             )
@@ -932,6 +981,8 @@ fun AppNavHost(gate: Gate? = null) {
                 onStartTimeChange = formViewModel::onStartTimeChange,
                 onEndDateChange = formViewModel::onEndDateChange,
                 onEndTimeChange = formViewModel::onEndTimeChange,
+                onPosterSelected = formViewModel::onPosterSelected,
+                onPosterRemoved = formViewModel::onPosterRemoved,
                 onSubmit = formViewModel::submitToRepository,
                 onBack = { navController.popBackStack() }
             )

@@ -25,6 +25,13 @@ import androidx.compose.ui.unit.sp
 import com.uconnect.app.R
 import com.uconnect.app.core.theme.UConnectSpacing
 
+data class DiscussionReplyPreviewUi(
+    val authorName: String,
+    val authorPhotoPath: String? = null,
+    val timestampLabel: String,
+    val body: String
+)
+
 /**
  * Singkatan ringkas program studi untuk tag di header diskusi:
  * - 1 kata pendek (<= 10 huruf, mis. "Manajemen", "TI") ditampilkan langsung.
@@ -55,8 +62,6 @@ fun DiscussionAuthorHeader(
     avatarSize: AvatarSize = AvatarSize.SMALL,
     modifier: Modifier = Modifier
 ) {
-    val shortProgram = formatShortProgramTag(authorSubtitle)
-
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
@@ -67,61 +72,74 @@ fun DiscussionAuthorHeader(
             size = avatarSize,
             photoPath = authorPhotoPath
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        DiscussionAuthorMeta(
+            authorName = authorName,
+            authorSubtitle = authorSubtitle,
+            timestampLabel = timestampLabel,
+            categoryLabel = categoryLabel,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun DiscussionAuthorMeta(
+    authorName: String,
+    authorSubtitle: String?,
+    timestampLabel: String,
+    categoryLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val shortProgram = formatShortProgramTag(authorSubtitle)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Text(
+                text = authorName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (shortProgram != null) {
                 Text(
-                    text = authorName,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (shortProgram != null) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ) {
-                        Text(
-                            text = shortProgram,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = categoryLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "· $shortProgram",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
-
             Text(
-                text = timestampLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                text = "›",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = categoryLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+
+        Text(
+            text = timestampLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
@@ -136,16 +154,17 @@ fun DiscussionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     commentCount: Int? = null,
-    authorPhotoPath: String? = null
+    authorPhotoPath: String? = null,
+    latestReply: DiscussionReplyPreviewUi? = null
 ) {
     OutlinedCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f))
     ) {
         Column(
             modifier = Modifier.padding(UConnectSpacing.lg),
@@ -163,6 +182,7 @@ fun DiscussionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -176,7 +196,77 @@ fun DiscussionCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (commentCount != null) {
+            if (latestReply != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        UserAvatar(
+                            name = latestReply.authorName,
+                            size = AvatarSize.XSMALL,
+                            photoPath = latestReply.authorPhotoPath
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = latestReply.authorName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "• ${latestReply.timestampLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Text(
+                                text = latestReply.body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (commentCount != null && commentCount > 1) {
+                                Text(
+                                    text = "Lihat semua $commentCount balasan",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (commentCount != null && commentCount > 0) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically
