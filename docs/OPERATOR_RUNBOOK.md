@@ -12,8 +12,8 @@ Per 26 Des 2026. Lingkungan: Supabase dev `vchjgfvjtbmfdbkdxwvu` (label dashboar
 | Fungsi | Status |
 |---|---|
 | `admin_verify`, `admin_authorize`, `admin_restrict` | Live di dev |
-| `admin_moderate` (006c, PR #49) | **Belum di-deploy** |
-| `admin_review_report` (006d, PR #53) | **Belum di-deploy** |
+| `admin_moderate` (006c, PR #49) | Live di dev |
+| `admin_review_report` (006d, PR #53) | Live di dev |
 
 ## Cari target
 ```sql
@@ -34,6 +34,8 @@ ORDER BY created_at;
 Ganti `<...>` sebelum dijalankan.
 
 ### 1. Verifikasi akun (ADM-01)
+Sejak `002e` (26 Des), akun `pending` otomatis jadi `active` begitu email confirmed dan profil + NPM tersimpan lewat `save_profile`, tanpa persetujuan admin. Beda dengan PRD v1.2 (ADM-01). `admin_verify` hanya untuk akun yang masih `pending`, misalnya untuk menolak sebelum profilnya lengkap; akun yang sudah `active` dibatasi lewat `admin_restrict`.
+
 Syarat: status `pending`. Untuk `active`, email sudah confirmed serta profil dan NPM lengkap. Periksa bukti mahasiswa secara manual, jangan disimpan.
 ```sql
 SELECT private.admin_verify('<user_uuid>', 'active', '<operator>', '<alasan>');   -- atau 'rejected'
@@ -51,13 +53,13 @@ Syarat: status `active`. Berlaku juga untuk sesi yang masih aktif. Tidak ada fun
 SELECT private.admin_restrict('<user_uuid>', '<operator>', '<alasan>');
 ```
 
-### 4. Sembunyikan konten (ADM-03, belum di-deploy)
+### 4. Sembunyikan konten (ADM-03)
 Tipe: `activity`, `post`, `comment`. Konten `deleted` ditolak. Mengulang pada konten hidden tetap sukses dan diaudit.
 ```sql
 SELECT private.admin_moderate('post', '<target_uuid>', '<operator>', '<alasan>');
 ```
 
-### 5. Tinjau laporan (ADM-04, belum di-deploy)
+### 5. Tinjau laporan (ADM-04)
 Transisi: `pending` → `reviewed`/`resolved`, `reviewed` → `resolved`. Urutan argumen berbeda: operator di akhir. Fungsi ini tidak menyembunyikan konten; jalankan `admin_moderate` terpisah bila perlu.
 ```sql
 SELECT private.admin_review_report('<report_uuid>', 'resolved', '<keputusan>', '<operator>');
@@ -83,4 +85,9 @@ LIMIT 10;
 
 ## Keterbatasan
 - `admin_verify`, `admin_authorize`, `admin_restrict` memakai `btrim`, jadi alasan berisi Tab/Enter saja masih lolos. Isi alasan yang jelas.
-- Hasil uji: SEC-10 `admin_restrict` PASS di dev (26 Des). SEC-10 untuk moderate/review report dan TC-ADM-01..05 belum dicatat lulus.
+- Hasil uji di dev (26 Des, lewat SQL; akun disimulasikan dengan klaim JWT):
+  - TC-ADM-03 dan TC-ADM-04: PASS.
+  - TC-ADM-01, 02, 05: PASS, dijalankan dalam transaksi yang di-rollback.
+  - SEC-10: PASS untuk `admin_restrict`, `admin_moderate`, `admin_review_report`.
+  - TC-ADM-01 setelah `002e`: akun `pending` ber-NPM jadi `active` lewat `save_profile`; email belum confirmed ditolak `ACCOUNT_NOT_ACTIVE` (di-rollback).
+  - Belum diuji: TC-ADM-05 dengan token login asli (Postman/app).
