@@ -34,6 +34,8 @@ ORDER BY created_at;
 Ganti `<...>` sebelum dijalankan.
 
 ### 1. Verifikasi akun (ADM-01)
+Sejak `002e` (26 Des), akun `pending` otomatis jadi `active` begitu email confirmed dan profil + NPM tersimpan lewat `save_profile`, tanpa persetujuan admin. Beda dengan PRD v1.2 (ADM-01). `admin_verify` hanya untuk akun yang masih `pending`, misalnya untuk menolak sebelum profilnya lengkap; akun yang sudah `active` dibatasi lewat `admin_restrict`.
+
 Syarat: status `pending`. Untuk `active`, email sudah confirmed serta profil dan NPM lengkap. Periksa bukti mahasiswa secara manual, jangan disimpan.
 ```sql
 SELECT private.admin_verify('<user_uuid>', 'active', '<operator>', '<alasan>');   -- atau 'rejected'
