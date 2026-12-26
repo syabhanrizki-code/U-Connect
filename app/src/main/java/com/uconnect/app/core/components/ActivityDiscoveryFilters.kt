@@ -2,13 +2,13 @@ package com.uconnect.app.core.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
@@ -39,7 +39,7 @@ object ActivityFilterOptions {
     const val MAX_SEARCH_LENGTH = 120
 
     val typeOptions = listOf(
-        FilterOption(value = null, label = "Semua Tipe"),
+        FilterOption(value = null, label = "Semua"),
         FilterOption(value = "campus_event", label = "Event Kampus"),
         FilterOption(value = "open_activity", label = "Aktivitas Terbuka")
     )
@@ -65,11 +65,6 @@ fun ActivitySearchBar(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
     ) {
-        Text(
-            text = "Cari Aktivitas",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
         OutlinedTextField(
             value = query,
             onValueChange = { next ->
@@ -83,7 +78,7 @@ fun ActivitySearchBar(
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
-            shape = MaterialTheme.shapes.extraSmall,
+            shape = RoundedCornerShape(14.dp),
             placeholder = {
                 Text(text = "Cari judul aktivitas...")
             },
@@ -108,11 +103,6 @@ fun ActivitySearchBar(
                     }
                 }
             },
-            supportingText = {
-                Text(
-                    text = "Pencarian judul (maks. ${ActivityFilterOptions.MAX_SEARCH_LENGTH} karakter)"
-                )
-            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
                 onSearch = { onSearch?.invoke() }
@@ -121,7 +111,6 @@ fun ActivitySearchBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityTypeFilterRow(
     selectedType: String?,
@@ -129,12 +118,11 @@ fun ActivityTypeFilterRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    FlowRow(
+    LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
+        horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm)
     ) {
-        ActivityFilterOptions.typeOptions.forEach { option ->
+        items(ActivityFilterOptions.typeOptions, key = { it.label }) { option ->
             val selected = selectedType == option.value
             FilterChip(
                 selected = selected,
@@ -143,9 +131,9 @@ fun ActivityTypeFilterRow(
                     onTypeSelected(next)
                 },
                 enabled = enabled,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(999.dp),
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -172,7 +160,6 @@ fun ActivityTypeFilterRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityCategoryFilterRow(
     selectedCategory: String?,
@@ -186,12 +173,11 @@ fun ActivityCategoryFilterRow(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
     ) {
-        FlowRow(
+        LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm)
         ) {
-            ActivityFilterOptions.categoryOptions.forEach { option ->
+            items(ActivityFilterOptions.categoryOptions, key = { it.label }) { option ->
                 val selected = selectedCategory == option.value
                 FilterChip(
                     selected = selected,
@@ -200,9 +186,9 @@ fun ActivityCategoryFilterRow(
                         onCategorySelected(next)
                     },
                     enabled = enabled,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(999.dp),
                     colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer

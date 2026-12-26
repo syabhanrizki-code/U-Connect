@@ -161,7 +161,8 @@ class DiscussionFeedViewModel(
             categoryRaw = post.category,
             categoryLabel = ForumCategories.labelOf(post.category),
             title = post.title,
-            body = post.body
+            body = post.body,
+            authorPhotoPath = author?.photoPath
         )
     }
 

@@ -402,7 +402,8 @@ class DiscussionDetailViewModel(
             categoryRaw = post.category,
             categoryLabel = ForumCategories.labelOf(post.category),
             title = post.title,
-            body = post.body
+            body = post.body,
+            authorPhotoPath = author?.photoPath
         )
     }
 
@@ -416,7 +417,8 @@ class DiscussionDetailViewModel(
             authorName = displayName,
             timestampLabel = formatTime(comment.createdAt),
             body = comment.body,
-            isOwnComment = isOwn
+            isOwnComment = isOwn,
+            authorPhotoPath = author?.photoPath
         )
     }
 

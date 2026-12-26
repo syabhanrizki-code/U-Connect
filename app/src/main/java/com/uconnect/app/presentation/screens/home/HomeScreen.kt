@@ -66,7 +66,7 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,7 +163,7 @@ fun HomeScreen(
                 }
                 is SectionState.Success -> {
                     items(
-                        items = activities.items,
+                        items = activities.items.take(3),
                         key = { it.id }
                     ) { activity ->
                         ActivityCard(
@@ -215,7 +215,7 @@ fun HomeScreen(
                 }
                 is SectionState.Success -> {
                     items(
-                        items = discussions.items,
+                        items = discussions.items.take(3),
                         key = { it.id }
                     ) { post ->
                         DiscussionCard(

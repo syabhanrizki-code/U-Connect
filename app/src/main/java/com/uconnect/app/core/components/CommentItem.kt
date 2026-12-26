@@ -30,7 +30,8 @@ fun CommentItem(
     isOwnComment: Boolean,
     onDeleteClick: () -> Unit,
     onReportClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    authorPhotoPath: String? = null
 ) {
     val displayAuthor = authorName?.takeIf { it.isNotBlank() } ?: "Mahasiswa tidak tersedia"
 
@@ -44,6 +45,7 @@ fun CommentItem(
         UserAvatar(
             name = authorName.orEmpty(),
             size = AvatarSize.SMALL,
+            photoPath = authorPhotoPath,
             modifier = Modifier.padding(top = 2.dp)
         )
 

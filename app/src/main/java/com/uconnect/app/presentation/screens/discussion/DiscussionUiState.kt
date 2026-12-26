@@ -27,7 +27,8 @@ data class DiscussionFeedItemUi(
     val categoryRaw: String,
     val categoryLabel: String,
     val title: String,
-    val body: String
+    val body: String,
+    val authorPhotoPath: String? = null
 )
 
 data class DiscussionCommentItemUi(
@@ -36,7 +37,8 @@ data class DiscussionCommentItemUi(
     val authorName: String?,
     val timestampLabel: String,
     val body: String,
-    val isOwnComment: Boolean
+    val isOwnComment: Boolean,
+    val authorPhotoPath: String? = null
 )
 
 sealed interface ReportTarget {
