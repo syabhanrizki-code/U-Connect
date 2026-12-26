@@ -89,4 +89,5 @@ LIMIT 10;
   - TC-ADM-03 dan TC-ADM-04: PASS.
   - TC-ADM-01, 02, 05: PASS, dijalankan dalam transaksi yang di-rollback.
   - SEC-10: PASS untuk `admin_restrict`, `admin_moderate`, `admin_review_report`.
+  - TC-ADM-01 setelah `002e`: akun `pending` ber-NPM jadi `active` lewat `save_profile`; email belum confirmed ditolak `ACCOUNT_NOT_ACTIVE` (di-rollback).
   - Belum diuji: TC-ADM-05 dengan token login asli (Postman/app).
