@@ -127,4 +127,17 @@ class Wp09LogicTest {
         assertEquals("20", params["p_limit"]?.jsonPrimitive?.content)
         assertEquals("40", params["p_offset"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun `hidden MyActivityDto redacts posterPath to null`() {
+        val hiddenDto = MyActivityDto(
+            id = "act-hidden-poster",
+            isHidden = true,
+            posterPath = "should-not-leak.jpg",
+            effectiveStatus = "hidden"
+        )
+        val ui = MyActivitiesLogic.toUiItem(hiddenDto, null)
+        assertTrue(ui.isHiddenPlaceholder)
+        assertNull(ui.posterPath)
+    }
 }

@@ -1,5 +1,7 @@
 package com.uconnect.app.presentation.screens.discussion
 
+import com.uconnect.app.core.components.DiscussionReplyPreviewUi
+
 data class ForumCategoryOption(
     val value: String,
     val label: String
@@ -28,7 +30,9 @@ data class DiscussionFeedItemUi(
     val categoryLabel: String,
     val title: String,
     val body: String,
-    val authorPhotoPath: String? = null
+    val authorPhotoPath: String? = null,
+    val commentCount: Int? = null,
+    val latestReply: DiscussionReplyPreviewUi? = null
 )
 
 data class DiscussionCommentItemUi(

@@ -209,6 +209,7 @@ fun ActivityDiscoveryScreen(
                                 categoryLabel = item.categoryLabel,
                                 timeWibLabel = item.timeWibLabel,
                                 location = item.location,
+                                posterPath = item.posterPath,
                                 onClick = { onActivityClick(item.id) }
                             )
                         }

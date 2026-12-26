@@ -2,6 +2,7 @@ package com.uconnect.app.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uconnect.app.core.components.DiscussionReplyPreviewUi
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.ForumPostItem
 import com.uconnect.app.presentation.screens.discussion.DiscussionFeedItemUi
@@ -152,6 +153,14 @@ class DiscussionFeedViewModel(
     private fun ForumPostItem.toFeedUi(): DiscussionFeedItemUi {
         val authorName = author?.name?.takeIf { it.isNotBlank() } ?: "Mahasiswa"
         val subtitle = author?.program?.takeIf { it.isNotBlank() }
+        val replyPreview = latestComment?.let { comment ->
+            DiscussionReplyPreviewUi(
+                authorName = latestCommentAuthor?.name?.takeIf { it.isNotBlank() } ?: "Mahasiswa",
+                authorPhotoPath = latestCommentAuthor?.photoPath,
+                timestampLabel = formatTime(comment.createdAt),
+                body = comment.body
+            )
+        }
         return DiscussionFeedItemUi(
             id = post.id,
             authorId = post.authorId,
@@ -162,7 +171,9 @@ class DiscussionFeedViewModel(
             categoryLabel = ForumCategories.labelOf(post.category),
             title = post.title,
             body = post.body,
-            authorPhotoPath = author?.photoPath
+            authorPhotoPath = author?.photoPath,
+            commentCount = commentCount.takeIf { it > 0 },
+            latestReply = replyPreview
         )
     }
 

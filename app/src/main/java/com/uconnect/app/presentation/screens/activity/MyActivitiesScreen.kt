@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -23,6 +24,8 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -46,6 +49,7 @@ import com.uconnect.app.presentation.viewmodel.MyActivitiesUiState
  * UI-09: Riwayat Aktivitas Saya (tab Dibuat & Diikuti) (WP-09).
  * Item hidden tampil sebagai placeholder "Kegiatan tidak tersedia" tanpa membocorkan judul/lokasi.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyActivitiesScreen(
     uiState: MyActivitiesUiState,
@@ -71,28 +75,35 @@ fun MyActivitiesScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UConnectSpacing.sm, vertical = UConnectSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_arrow_back),
-                            contentDescription = "Kembali"
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_arrow_back),
+                                contentDescription = "Kembali"
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = "Aktivitas Saya",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Text(
-                        text = "Aktivitas Saya",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                )
 
-                PrimaryTabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
+                PrimaryTabRow(
+                    selectedTabIndex = uiState.selectedTab.ordinal,
+                    containerColor = MaterialTheme.colorScheme.background
+                ) {
                     MyActivitiesTab.entries.forEach { tab ->
                         Tab(
                             selected = uiState.selectedTab == tab,
@@ -187,6 +198,7 @@ fun MyActivitiesScreen(
                                     categoryLabel = item.categoryLabel,
                                     timeWibLabel = item.timeWibLabel,
                                     location = item.location,
+                                    posterPath = item.posterPath,
                                     onClick = { onActivityClick(item.id) }
                                 )
                             }

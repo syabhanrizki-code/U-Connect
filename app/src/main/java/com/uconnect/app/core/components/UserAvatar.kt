@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 enum class AvatarSize(val dp: Dp) {
+    XSMALL(24.dp),
     SMALL(32.dp),
     MEDIUM(40.dp),
     LARGE(56.dp),
@@ -93,6 +94,7 @@ fun UserAvatar(
 
     val initials = extractInitials(name)
     val textStyle = when (size) {
+        AvatarSize.XSMALL -> MaterialTheme.typography.labelSmall
         AvatarSize.SMALL -> MaterialTheme.typography.labelMedium
         AvatarSize.MEDIUM -> MaterialTheme.typography.labelLarge
         AvatarSize.LARGE -> MaterialTheme.typography.titleMedium

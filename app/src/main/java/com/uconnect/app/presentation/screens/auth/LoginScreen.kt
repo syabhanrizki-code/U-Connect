@@ -93,13 +93,13 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Selamat datang!",
+                    text = "Halo🤞,Selamat datang!",
                     fontSize = 22.sp,
                     color = DarkGreen
                 )
 
                 Text(
-                    text = "Masuk untuk terhubung dengan komunitas kampus.",
+                    text = "Mari saling Terhubung!.",
                     fontSize = 14.sp,
                     color = Color(0xFF46534D)
                 )

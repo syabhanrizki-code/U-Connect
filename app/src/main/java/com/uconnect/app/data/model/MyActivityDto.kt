@@ -21,6 +21,8 @@ data class MyActivityDto(
     @SerialName("end_at")
     val endAt: String? = null,
     val location: String? = null,
+    @SerialName("poster_path")
+    val posterPath: String? = null,
     val status: String? = null,
     @SerialName("is_hidden")
     val isHidden: Boolean = false,

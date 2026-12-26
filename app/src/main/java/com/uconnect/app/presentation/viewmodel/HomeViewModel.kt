@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uconnect.app.core.components.ActivityStatusUi
 import com.uconnect.app.core.components.ActivityTypeUi
+import com.uconnect.app.core.components.DiscussionReplyPreviewUi
 import com.uconnect.app.data.model.ActivityDto
 import com.uconnect.app.data.repository.DiscussionPostWithAuthor
 import com.uconnect.app.data.repository.HomeRepository
@@ -202,13 +203,22 @@ class HomeViewModel(
             status = uiStatus,
             categoryLabel = mapActivityCategory(category),
             timeWibLabel = formatWibDateTime(startAt),
-            location = location
+            location = location,
+            posterPath = posterPath
         )
     }
 
     private fun DiscussionPostWithAuthor.toHomeItem(): HomeDiscussionItem {
         val authorName = author?.name?.takeIf { it.isNotBlank() } ?: "Mahasiswa"
         val subtitle = author?.program?.takeIf { it.isNotBlank() }
+        val replyPreview = latestComment?.let { comment ->
+            DiscussionReplyPreviewUi(
+                authorName = latestCommentAuthor?.name?.takeIf { it.isNotBlank() } ?: "Mahasiswa",
+                authorPhotoPath = latestCommentAuthor?.photoPath,
+                timestampLabel = formatRelativeOrWib(comment.createdAt),
+                body = comment.body
+            )
+        }
         return HomeDiscussionItem(
             id = post.id,
             authorName = authorName,
@@ -217,7 +227,9 @@ class HomeViewModel(
             categoryLabel = mapForumCategory(post.category),
             title = post.title,
             bodySnippet = post.body,
-            commentCount = null
+            commentCount = commentCount.takeIf { it > 0 },
+            authorPhotoPath = author?.photoPath,
+            latestReply = replyPreview
         )
     }
 
