@@ -1,19 +1,11 @@
 package com.uconnect.app.core.navigation
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import com.uconnect.app.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,23 +13,43 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.uconnect.app.R
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1120,30 +1132,150 @@ private fun VerifyEmailScreen(
     message: String?,
     onBackToLogin: () -> Unit
 ) {
+    val context = LocalContext.current
+    var emailAppHint by remember { mutableStateOf<String?>(null) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color(0xFFF0FDF4))
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                "Verifikasi Email",
-                style = MaterialTheme.typography.headlineSmall
+            Image(
+                painter = painterResource(id = R.drawable.uconnect_logo_mark),
+                contentDescription = "Logo U-Connect",
+                modifier = Modifier.size(64.dp)
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFB7D3C4))
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFD1FAE5)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = "Verifikasi Email",
+                            tint = Color(0xFF047857),
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
 
-            Text(
-                message ?: "Silakan periksa email dan lakukan konfirmasi akun."
-            )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFD1FAE5)
+                    ) {
+                        Text(
+                            text = "Langkah 1 dari 2 • Cek Kotak Masuk",
+                            color = Color(0xFF047857),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(20.dp))
+                    Text(
+                        text = "Verifikasi Email Kamu",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F291E),
+                        textAlign = TextAlign.Center
+                    )
 
-            Button(onClick = onBackToLogin) {
-                Text("Kembali ke Login")
+                    Text(
+                        text = message ?: "Kami sudah mengirim tautan verifikasi ke email kamu. Konfirmasi dulu untuk melanjutkan ke pengisian profil.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF46534D),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF0FDF4),
+                        border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "1. Buka kotak masuk email (cek juga folder Spam).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF0F291E)
+                            )
+                            Text(
+                                text = "2. Klik tautan konfirmasi dari U-Connect / Supabase Auth.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF0F291E)
+                            )
+                            Text(
+                                text = "3. Kembali ke sini lalu masuk untuk melengkapi profil.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF0F291E)
+                            )
+                        }
+                    }
+
+                    emailAppHint?.let { hint ->
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Button(
+                        onClick = {
+                            val opened = runCatching {
+                                val intent = Intent(Intent.ACTION_MAIN).apply {
+                                    addCategory(Intent.CATEGORY_APP_EMAIL)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                                true
+                            }.getOrDefault(false)
+                            emailAppHint = if (opened) null else "Buka aplikasi email kamu secara manual untuk mengecek kotak masuk."
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Buka Aplikasi Email",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onBackToLogin,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Saya Sudah Verifikasi — Masuk")
+                    }
+                }
             }
         }
     }

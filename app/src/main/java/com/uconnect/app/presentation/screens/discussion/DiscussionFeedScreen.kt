@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -60,7 +62,7 @@ fun DiscussionFeedScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 ),
                 title = {
                     Text(
@@ -116,12 +118,11 @@ fun DiscussionFeedScreen(
             verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
         ) {
             item {
-                FlowRow(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm)
                 ) {
-                    ForumCategories.all.forEach { category ->
+                    items(ForumCategories.all, key = { it.value }) { category ->
                         val selected = uiState.selectedCategory == category.value
                         FilterChip(
                             selected = selected,
@@ -129,9 +130,9 @@ fun DiscussionFeedScreen(
                                 val next = if (selected) null else category.value
                                 onCategorySelected(next)
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            shape = MaterialTheme.shapes.small,
+                            shape = RoundedCornerShape(999.dp),
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -209,6 +210,7 @@ fun DiscussionFeedScreen(
                             categoryLabel = post.categoryLabel,
                             title = post.title,
                             bodySnippet = post.body,
+                            authorPhotoPath = post.authorPhotoPath,
                             onClick = { onPostClick(post.id) }
                         )
                     }

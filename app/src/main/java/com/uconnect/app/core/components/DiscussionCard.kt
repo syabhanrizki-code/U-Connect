@@ -32,7 +32,8 @@ fun DiscussionCard(
     bodySnippet: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    commentCount: Int? = null
+    commentCount: Int? = null,
+    authorPhotoPath: String? = null
 ) {
     OutlinedCard(
         onClick = onClick,
@@ -54,7 +55,8 @@ fun DiscussionCard(
             ) {
                 UserAvatar(
                     name = authorName,
-                    size = AvatarSize.SMALL
+                    size = AvatarSize.SMALL,
+                    photoPath = authorPhotoPath
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     val headerText = if (!authorSubtitle.isNullOrBlank()) {

@@ -536,6 +536,7 @@ fun DiscussionDetailScreen(
                                     timestampLabel = comment.timestampLabel,
                                     body = comment.body,
                                     isOwnComment = comment.isOwnComment,
+                                    authorPhotoPath = comment.authorPhotoPath,
                                     onDeleteClick = {
                                         if (uiState.deletingCommentId == null) {
                                             commentIdToDelete = comment.id
@@ -616,7 +617,8 @@ private fun FullPostCard(
             ) {
                 UserAvatar(
                     name = post.authorName,
-                    size = AvatarSize.SMALL
+                    size = AvatarSize.SMALL,
+                    photoPath = post.authorPhotoPath
                 )
                 val meta = buildList {
                     add(post.authorName)

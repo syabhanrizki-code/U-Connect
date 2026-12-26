@@ -268,7 +268,8 @@ fun ActivityDetailScreen(
                     ) {
                         UserAvatar(
                             name = creatorName,
-                            size = AvatarSize.MEDIUM
+                            size = AvatarSize.MEDIUM,
+                            photoPath = uiState.creator?.photoPath
                         )
                         Column {
                             Text(
