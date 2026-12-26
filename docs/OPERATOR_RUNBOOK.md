@@ -12,8 +12,8 @@ Per 26 Des 2026. Lingkungan: Supabase dev `vchjgfvjtbmfdbkdxwvu` (label dashboar
 | Fungsi | Status |
 |---|---|
 | `admin_verify`, `admin_authorize`, `admin_restrict` | Live di dev |
-| `admin_moderate` (006c, PR #49) | **Belum di-deploy** |
-| `admin_review_report` (006d, PR #53) | **Belum di-deploy** |
+| `admin_moderate` (006c, PR #49) | Live di dev |
+| `admin_review_report` (006d, PR #53) | Live di dev |
 
 ## Cari target
 ```sql
@@ -51,13 +51,13 @@ Syarat: status `active`. Berlaku juga untuk sesi yang masih aktif. Tidak ada fun
 SELECT private.admin_restrict('<user_uuid>', '<operator>', '<alasan>');
 ```
 
-### 4. Sembunyikan konten (ADM-03, belum di-deploy)
+### 4. Sembunyikan konten (ADM-03)
 Tipe: `activity`, `post`, `comment`. Konten `deleted` ditolak. Mengulang pada konten hidden tetap sukses dan diaudit.
 ```sql
 SELECT private.admin_moderate('post', '<target_uuid>', '<operator>', '<alasan>');
 ```
 
-### 5. Tinjau laporan (ADM-04, belum di-deploy)
+### 5. Tinjau laporan (ADM-04)
 Transisi: `pending` → `reviewed`/`resolved`, `reviewed` → `resolved`. Urutan argumen berbeda: operator di akhir. Fungsi ini tidak menyembunyikan konten; jalankan `admin_moderate` terpisah bila perlu.
 ```sql
 SELECT private.admin_review_report('<report_uuid>', 'resolved', '<keputusan>', '<operator>');
@@ -83,4 +83,8 @@ LIMIT 10;
 
 ## Keterbatasan
 - `admin_verify`, `admin_authorize`, `admin_restrict` memakai `btrim`, jadi alasan berisi Tab/Enter saja masih lolos. Isi alasan yang jelas.
-- Hasil uji: SEC-10 `admin_restrict` PASS di dev (26 Des). SEC-10 untuk moderate/review report dan TC-ADM-01..05 belum dicatat lulus.
+- Hasil uji di dev (26 Des, lewat SQL; akun disimulasikan dengan klaim JWT):
+  - TC-ADM-03 dan TC-ADM-04: PASS.
+  - TC-ADM-01, 02, 05: PASS, dijalankan dalam transaksi yang di-rollback.
+  - SEC-10: PASS untuk `admin_restrict`, `admin_moderate`, `admin_review_report`.
+  - Belum diuji: TC-ADM-05 dengan token login asli (Postman/app).
