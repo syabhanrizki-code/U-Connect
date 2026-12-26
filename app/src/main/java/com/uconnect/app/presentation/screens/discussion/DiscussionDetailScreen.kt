@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
 import com.uconnect.app.core.components.AvatarSize
 import com.uconnect.app.core.components.CommentItem
+import com.uconnect.app.core.components.DiscussionAuthorHeader
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
@@ -295,7 +296,7 @@ fun DiscussionDetailScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 ),
                 navigationIcon = {
                     IconButton(
@@ -599,39 +600,14 @@ private fun FullPostCard(
             modifier = Modifier.padding(UConnectSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-            ) {
-                Text(
-                    text = post.categoryLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                UserAvatar(
-                    name = post.authorName,
-                    size = AvatarSize.SMALL,
-                    photoPath = post.authorPhotoPath
-                )
-                val meta = buildList {
-                    add(post.authorName)
-                    post.authorSubtitle?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    add(post.timestampLabel)
-                }.joinToString(" • ")
-
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            DiscussionAuthorHeader(
+                authorName = post.authorName,
+                authorSubtitle = post.authorSubtitle,
+                timestampLabel = post.timestampLabel,
+                categoryLabel = post.categoryLabel,
+                authorPhotoPath = post.authorPhotoPath,
+                avatarSize = AvatarSize.MEDIUM
+            )
 
             Text(
                 text = post.title,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -19,10 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uconnect.app.R
@@ -255,7 +259,9 @@ fun RegisterScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp)
                         .padding(top = 4.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = email.isNotBlank() &&
                             password.isNotBlank() &&
                             confirmPassword.isNotBlank() &&
@@ -264,9 +270,19 @@ fun RegisterScreen(
                         containerColor = RegisterPrimaryGreen
                     )
                 ) {
-                    Text(
-                        if (isLoading) "Memproses..." else "Daftar"
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Daftar",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 TextButton(
@@ -275,9 +291,20 @@ fun RegisterScreen(
                     enabled = !isLoading
                 ) {
                     Text(
-                        text = "Sudah punya akun? Masuk",
-                        color = RegisterPrimaryGreen,
-                        fontWeight = FontWeight.SemiBold
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFF46534D))) {
+                                append("Sudah punya akun? ")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    color = RegisterPrimaryGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            ) {
+                                append("Masuk")
+                            }
+                        },
+                        fontSize = 14.sp
                     )
                 }
             }

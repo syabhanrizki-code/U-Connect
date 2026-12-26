@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -17,10 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uconnect.app.R
@@ -127,7 +131,7 @@ fun LoginScreen(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     enabled = !isLoading
                 )
 
@@ -148,6 +152,13 @@ fun LoginScreen(
                         Text("Masukkan kata sandi")
                     },
                     leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Kata sandi",
+                            tint = BorderGreen
+                        )
+                    },
+                    trailingIcon = {
                         IconButton(
                             onClick = {
                                 passwordVisible = !passwordVisible
@@ -178,15 +189,8 @@ fun LoginScreen(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     enabled = !isLoading
-                )
-
-                // Petunjuk tetap ditampilkan
-                Text(
-                    text = "Ketuk ikon mata untuk lihat/sembunyikan",
-                    fontSize = 12.sp,
-                    color = BorderGreen
                 )
 
                 // Pesan Error
@@ -198,14 +202,17 @@ fun LoginScreen(
                     )
                 }
 
-                // Tombol Masuk
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Tombol Masuk (full width & proporsional)
                 Button(
                     onClick = {
                         onLogin(email.trim(), password)
                     },
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 4.dp),
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = email.isNotBlank() &&
                             password.isNotBlank() &&
                             !isLoading,
@@ -213,9 +220,19 @@ fun LoginScreen(
                         containerColor = PrimaryGreen
                     )
                 ) {
-                    Text(
-                        if (isLoading) "Memproses..." else "Masuk"
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Masuk",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 // Tombol Daftar
@@ -225,9 +242,20 @@ fun LoginScreen(
                     enabled = !isLoading
                 ) {
                     Text(
-                        text = "Belum punya akun? Daftar",
-                        color = PrimaryGreen,
-                        fontWeight = FontWeight.SemiBold
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFF46534D))) {
+                                append("Belum punya akun? ")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    color = PrimaryGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            ) {
+                                append("Daftar")
+                            }
+                        },
+                        fontSize = 14.sp
                     )
                 }
             }
