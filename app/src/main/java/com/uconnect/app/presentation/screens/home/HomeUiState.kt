@@ -2,6 +2,7 @@ package com.uconnect.app.presentation.screens.home
 
 import com.uconnect.app.core.components.ActivityStatusUi
 import com.uconnect.app.core.components.ActivityTypeUi
+import com.uconnect.app.core.components.DiscussionReplyPreviewUi
 
 sealed interface SectionState<out T> {
     data object Loading : SectionState<Nothing>
@@ -17,7 +18,8 @@ data class HomeActivityItem(
     val status: ActivityStatusUi,
     val categoryLabel: String,
     val timeWibLabel: String,
-    val location: String
+    val location: String,
+    val posterPath: String? = null
 )
 
 data class HomeDiscussionItem(
@@ -28,11 +30,14 @@ data class HomeDiscussionItem(
     val categoryLabel: String,
     val title: String,
     val bodySnippet: String,
-    val commentCount: Int? = null
+    val commentCount: Int? = null,
+    val authorPhotoPath: String? = null,
+    val latestReply: DiscussionReplyPreviewUi? = null
 )
 
 data class HomeUiState(
     val userName: String = "Mahasiswa",
+    val userPhotoPath: String? = null,
     val unreadNotificationCount: Int = 0,
     val activitiesState: SectionState<HomeActivityItem> = SectionState.Loading,
     val discussionsState: SectionState<HomeDiscussionItem> = SectionState.Loading

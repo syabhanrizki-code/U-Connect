@@ -32,6 +32,7 @@ class AuthViewModel(
 
     // LOGIN
     fun login(email: String, password: String) {
+
         if (!isValidEmail(email)) {
             showError("Format email tidak valid.")
             return
@@ -45,16 +46,23 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.value = LoginUiState(isLoading = true)
 
+            var currentStage = "Supabase Auth Login"
+
             try {
+                // 1. Autentikasi email dan password
                 authRepository.login(email, password)
 
+                // 2. Mengambil data akun melalui RPC get_me
+                currentStage = "Supabase get_me RPC"
                 val me = authRepository.getMe()
 
+                // 3. Menentukan status akun
                 val accountGate = gate(
                     confirmed = me.emailConfirmed,
                     status = me.status
                 )
 
+                // 4. Akun restricted langsung logout
                 if (accountGate == Gate.RESTRICTED) {
                     try {
                         authRepository.logout()
@@ -67,18 +75,30 @@ class AuthViewModel(
                     }
                 }
 
+                // 5. Mengirim hasil navigasi
                 _uiState.value = LoginUiState(
                     destinationGate = accountGate
                 )
 
+            } catch (exception: CancellationException) {
+                throw exception
+
             } catch (exception: Exception) {
+
                 Log.e(
                     "UCONNECT_AUTH",
-                    "Login gagal: ${exception.javaClass.simpleName}"
+                    "$currentStage gagal: ${exception.message}",
+                    exception
                 )
 
                 _uiState.value = LoginUiState(
-                    errorMessage = "Login gagal. Periksa email dan password kamu."
+                    errorMessage = when (currentStage) {
+                        "Supabase Auth Login" ->
+                            "Login gagal. Periksa koneksi atau kredensial akun."
+
+                        else ->
+                            "Login berhasil, tetapi data akun gagal dimuat. Silakan coba kembali."
+                    }
                 )
             }
         }
@@ -90,6 +110,7 @@ class AuthViewModel(
         password: String,
         confirmPassword: String
     ) {
+
         if (!isValidEmail(email)) {
             showError("Format email tidak valid.")
             return
@@ -116,10 +137,15 @@ class AuthViewModel(
                     destinationGate = Gate.VERIFY_EMAIL
                 )
 
+            } catch (exception: CancellationException) {
+                throw exception
+
             } catch (exception: Exception) {
+
                 Log.e(
                     "UCONNECT_AUTH",
-                    "Register gagal: ${exception.javaClass.simpleName}"
+                    "Register gagal: ${exception.message}",
+                    exception
                 )
 
                 _uiState.value = LoginUiState(
@@ -133,22 +159,28 @@ class AuthViewModel(
     fun refreshAccountGate(
         shouldNavigateToHome: Boolean = false
     ) {
+
         if (_uiState.value.isLoading) return
         if (refreshJob?.isActive == true) return
 
         refreshJob = viewModelScope.launch {
+
             try {
+                // Periksa sesi login
                 if (!authRepository.hasSession()) {
                     return@launch
                 }
 
+                // Ambil data akun
                 val me = authRepository.getMe()
 
+                // Tentukan status akun
                 val accountGate = gate(
                     confirmed = me.emailConfirmed,
                     status = me.status
                 )
 
+                // Logout jika akun restricted
                 if (accountGate == Gate.RESTRICTED) {
                     try {
                         authRepository.logout()
@@ -161,6 +193,7 @@ class AuthViewModel(
                     }
                 }
 
+                // Perbarui tujuan navigasi jika diperlukan
                 if (
                     accountGate != Gate.ACTIVE ||
                     shouldNavigateToHome
@@ -174,9 +207,11 @@ class AuthViewModel(
                 throw exception
 
             } catch (exception: Exception) {
+
                 Log.e(
                     "UCONNECT_AUTH",
-                    "Refresh status akun gagal: ${exception.javaClass.simpleName}"
+                    "Refresh status akun gagal: ${exception.message}",
+                    exception
                 )
             }
         }
