@@ -1,6 +1,8 @@
 package com.uconnect.app.presentation.screens.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,11 +40,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
 import com.uconnect.app.core.components.ActivityCard
+import com.uconnect.app.core.components.AnimatedUConnectLogo
+import com.uconnect.app.core.components.AvatarSize
 import com.uconnect.app.core.components.DiscussionCard
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
 import com.uconnect.app.core.components.SectionHeader
+import com.uconnect.app.core.components.UConnectPullToRefreshBox
+import com.uconnect.app.core.components.UserAvatar
 import com.uconnect.app.core.theme.UConnectElevation
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.core.theme.UConnectTheme
@@ -58,8 +65,13 @@ fun HomeScreen(
     onDiscussionClick: (String) -> Unit,
     onRetryDiscussions: () -> Unit,
     onTabSelected: (Int) -> Unit,
+    onRefresh: () -> Unit = {},
+    onCreateDiscussionClick: () -> Unit = {},
+    onCreateActivityClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val isRefreshing = uiState.activitiesState is SectionState.Loading &&
+        uiState.discussionsState is SectionState.Loading
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -70,10 +82,10 @@ fun HomeScreen(
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.uconnect_logo_mark),
-                            contentDescription = "Logo U-Connect",
-                            modifier = Modifier.height(28.dp)
+                        AnimatedUConnectLogo(
+                            modifier = Modifier.height(26.dp),
+                            durationMillis = 720,
+                            startDelayMillis = 150L
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -117,15 +129,25 @@ fun HomeScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        UConnectPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(UConnectSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
         ) {
             item {
-                FriendlyWelcomeCard(userName = uiState.userName)
+                FriendlyWelcomeCard(
+                    userName = uiState.userName,
+                    userPhotoPath = uiState.userPhotoPath,
+                    onCreateDiscussionClick = onCreateDiscussionClick,
+                    onCreateActivityClick = onCreateActivityClick
+                )
             }
 
             item {
@@ -235,45 +257,143 @@ fun HomeScreen(
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 private fun FriendlyWelcomeCard(
     userName: String,
+    userPhotoPath: String?,
+    onCreateDiscussionClick: () -> Unit,
+    onCreateActivityClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(UConnectSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(UConnectSpacing.xs)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Halo, $userName!",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Temukan kegiatan menarik dan terhubung dengan komunitas kampusmu.",
-                    style = MaterialTheme.typography.bodyMedium
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Halo, $userName!",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ada info atau kegiatan seru hari ini?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                    )
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.uconnect_logo_mark),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .alpha(0.24f)
                 )
             }
-            Image(
-                painter = painterResource(id = R.drawable.uconnect_logo_mark),
-                contentDescription = null,
+
+            // Quick Composer Bar ala Threads (ketuk untuk langsung buat diskusi)
+            Surface(
                 modifier = Modifier
-                    .size(56.dp)
-                    .alpha(0.25f)
+                    .fillMaxWidth()
+                    .clickable(onClick = onCreateDiscussionClick),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UserAvatar(
+                        name = userName,
+                        size = AvatarSize.SMALL,
+                        photoPath = userPhotoPath
+                    )
+                    Text(
+                        text = "Mulai diskusi atau tanya sesuatu...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 2 Shortcut Cepat sejajar: Buat Diskusi & Buat Kegiatan
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickActionPill(
+                    iconRes = R.drawable.ic_forum,
+                    label = "Buat Diskusi",
+                    onClick = onCreateDiscussionClick,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionPill(
+                    iconRes = R.drawable.ic_calendar_month,
+                    label = "Buat Kegiatan",
+                    onClick = onCreateActivityClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionPill(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
             )
         }
     }

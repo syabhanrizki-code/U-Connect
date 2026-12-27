@@ -93,13 +93,14 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Halo🤞,Selamat datang!",
+                    text = "Selamat datang!",
                     fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
                     color = DarkGreen
                 )
 
                 Text(
-                    text = "Mari saling Terhubung!.",
+                    text = "Masuk untuk terhubung dengan kegiatan dan diskusi kampusmu.",
                     fontSize = 14.sp,
                     color = Color(0xFF46534D)
                 )

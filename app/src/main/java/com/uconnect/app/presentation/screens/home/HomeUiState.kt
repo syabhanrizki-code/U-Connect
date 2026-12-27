@@ -37,6 +37,7 @@ data class HomeDiscussionItem(
 
 data class HomeUiState(
     val userName: String = "Mahasiswa",
+    val userPhotoPath: String? = null,
     val unreadNotificationCount: Int = 0,
     val activitiesState: SectionState<HomeActivityItem> = SectionState.Loading,
     val discussionsState: SectionState<HomeDiscussionItem> = SectionState.Loading

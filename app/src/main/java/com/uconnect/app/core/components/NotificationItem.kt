@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +35,13 @@ fun NotificationItem(
     timestampLabel: String,
     isRead: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconRes: Int = R.drawable.ic_notifications
 ) {
     val containerColor = if (isRead) {
         MaterialTheme.colorScheme.surface
     } else {
-        MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
     val iconContainerColor = if (isRead) {
         MaterialTheme.colorScheme.surfaceVariant
@@ -49,17 +51,22 @@ fun NotificationItem(
     val iconTint = if (isRead) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        MaterialTheme.colorScheme.primary
+    }
+    val borderColor = if (isRead) {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
     }
 
     OutlinedCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.outlinedCardColors(
             containerColor = containerColor
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
             modifier = Modifier
@@ -76,7 +83,7 @@ fun NotificationItem(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_notifications),
+                        painter = painterResource(id = iconRes),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )

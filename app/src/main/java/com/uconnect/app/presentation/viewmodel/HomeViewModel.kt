@@ -99,7 +99,12 @@ class HomeViewModel(
                 ?.takeIf { it.isNotEmpty() }
                 ?.substringBefore(" ")
                 ?: "Mahasiswa"
-            _uiState.update { it.copy(userName = firstName) }
+            _uiState.update {
+                it.copy(
+                    userName = firstName,
+                    userPhotoPath = me.profile?.photoPath
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: RestException) {

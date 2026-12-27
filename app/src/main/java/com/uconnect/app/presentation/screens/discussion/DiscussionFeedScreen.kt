@@ -41,6 +41,7 @@ import com.uconnect.app.core.components.DiscussionCard
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
+import com.uconnect.app.core.components.UConnectPullToRefreshBox
 import com.uconnect.app.core.theme.UConnectElevation
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.core.theme.UConnectTheme
@@ -107,14 +108,19 @@ fun DiscussionFeedScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        UConnectPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRetry,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = UConnectSpacing.lg,
                 end = UConnectSpacing.lg,
-                top = UConnectSpacing.md,
+                top = 0.dp,
                 bottom = 88.dp
             ),
             verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
@@ -253,6 +259,7 @@ fun DiscussionFeedScreen(
                     }
                 }
             }
+        }
         }
     }
 }

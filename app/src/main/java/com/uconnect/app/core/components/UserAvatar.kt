@@ -42,7 +42,7 @@ enum class AvatarSize(val dp: Dp) {
     XLARGE(80.dp)
 }
 
-private object AvatarPhotoCache {
+object AvatarPhotoCache {
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
 
     fun get(path: String): ImageBitmap? = cache[path]
@@ -52,6 +52,10 @@ private object AvatarPhotoCache {
             cache.clear()
         }
         cache[path] = bitmap
+    }
+
+    fun clear() {
+        cache.clear()
     }
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
@@ -108,29 +110,35 @@ fun CreateEditPostScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                navigationIcon = {
-                    IconButton(
-                        onClick = handleBackAction,
-                        enabled = !uiState.isSubmitting
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_arrow_back),
-                            contentDescription = "Kembali"
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = handleBackAction,
+                            enabled = !uiState.isSubmitting
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_arrow_back),
+                                contentDescription = "Kembali"
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = if (uiState.isEditMode) "Ubah Diskusi" else "Buat Diskusi",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                },
-                title = {
-                    Text(
-                        text = if (uiState.isEditMode) "Ubah Diskusi" else "Buat Diskusi",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            )
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -242,7 +250,7 @@ fun CreateEditPostScreen(
                                     isError = uiState.titleError != null,
                                     shape = MaterialTheme.shapes.extraSmall,
                                     placeholder = {
-                                        Text("Masukkan judul diskusi singkat dan jelas...")
+                                        Text("Tulis judul diskusi...")
                                     },
                                     supportingText = {
                                         val count = uiState.title.trim().length
@@ -271,7 +279,7 @@ fun CreateEditPostScreen(
                                     isError = uiState.bodyError != null,
                                     shape = MaterialTheme.shapes.extraSmall,
                                     placeholder = {
-                                        Text("Bagikan pertanyaan atau informasi kampus Anda secara jelas...")
+                                        Text("Tulis pertanyaan atau info kampus...")
                                     },
                                     supportingText = {
                                         val count = uiState.body.trim().length
