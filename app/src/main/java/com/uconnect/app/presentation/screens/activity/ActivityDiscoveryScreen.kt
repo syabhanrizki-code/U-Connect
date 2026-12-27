@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -19,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,6 +40,7 @@ import com.uconnect.app.core.components.ActivityTypeFilterRow
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
+import com.uconnect.app.core.components.UConnectPullToRefreshBox
 import com.uconnect.app.core.navigation.UConnectBottomNavigationBar
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryUiState
@@ -45,6 +49,7 @@ import com.uconnect.app.presentation.viewmodel.ActivityDiscoveryUiState
  * UI-05: Halaman Daftar & Pencarian Aktivitas (WP-05).
  * Memakai komponen stateless Kevin di core/components/ dan memegang state di ActivityDiscoveryViewModel.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityDiscoveryScreen(
     uiState: ActivityDiscoveryUiState,
@@ -78,6 +83,22 @@ fun ActivityDiscoveryScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = {
+                    Text(
+                        text = "Aktivitas",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            )
+        },
         floatingActionButton = {
             if (uiState.isActiveAccount) {
                 FloatingActionButton(onClick = onCreateClick) {
@@ -101,13 +122,6 @@ fun ActivityDiscoveryScreen(
                 .padding(padding)
                 .padding(horizontal = UConnectSpacing.lg)
         ) {
-            Text(
-                text = "Aktivitas",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = UConnectSpacing.md, bottom = UConnectSpacing.sm)
-            )
-
             ActivitySearchBar(
                 query = uiState.query,
                 onQueryChange = onQueryChange,
@@ -189,15 +203,20 @@ fun ActivityDiscoveryScreen(
                 }
 
                 else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(
-                            top = UConnectSpacing.sm,
-                            bottom = UConnectSpacing.xxl
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+                    UConnectPullToRefreshBox(
+                        isRefreshing = uiState.isRefreshing,
+                        onRefresh = onRetry,
+                        modifier = Modifier.weight(1f)
                     ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = UConnectSpacing.sm,
+                                bottom = UConnectSpacing.xxl
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(UConnectSpacing.md)
+                        ) {
                         items(
                             items = uiState.items,
                             key = { it.id }
@@ -248,6 +267,7 @@ fun ActivityDiscoveryScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

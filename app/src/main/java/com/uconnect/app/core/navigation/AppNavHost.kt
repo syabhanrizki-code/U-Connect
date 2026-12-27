@@ -62,6 +62,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.uconnect.app.core.components.ActivityPosterCache
+import com.uconnect.app.core.components.AvatarPhotoCache
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseActivityRepository
@@ -178,6 +180,8 @@ fun AppNavHost(gate: Gate? = null) {
                     "Logout gagal: ${exception.javaClass.simpleName}"
                 )
             } finally {
+                AvatarPhotoCache.clear()
+                ActivityPosterCache.clear()
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -472,6 +476,15 @@ fun AppNavHost(gate: Gate? = null) {
                 onRetryDiscussions = {
                     homeViewModel.retryDiscussions()
                 },
+                onRefresh = {
+                    homeViewModel.loadHome()
+                },
+                onCreateDiscussionClick = {
+                    navController.navigate(Routes.CREATE_POST)
+                },
+                onCreateActivityClick = {
+                    navController.navigate(Routes.CREATE_ACTIVITY)
+                },
                 onTabSelected = { index ->
                     val destination = when (index) {
                         0 -> Routes.HOME
@@ -716,15 +729,18 @@ fun AppNavHost(gate: Gate? = null) {
                 }
             }
 
-            NotificationCenterScreen(
-                uiState = notificationUiState,
-                onBack = {
+            DisposableEffect(Unit) {
+                onDispose {
                     runCatching {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
                     }
-                    navController.popBackStack()
-                },
+                }
+            }
+
+            NotificationCenterScreen(
+                uiState = notificationUiState,
+                onBack = { navController.popBackStack() },
                 onRefresh = { notificationViewModel.loadNotifications() },
                 onLoadMore = { notificationViewModel.loadMore() },
                 onNotificationClick = { notificationViewModel.onNotificationClick(it) },
@@ -767,9 +783,8 @@ fun AppNavHost(gate: Gate? = null) {
                 }
             }
 
-            ActivityDetailScreen(
-                uiState = detailUiState,
-                onBack = {
+            DisposableEffect(detailViewModel) {
+                onDispose {
                     if (detailViewModel.hasActivityMutated()) {
                         runCatching {
                             navController.getBackStackEntry(Routes.HOME)
@@ -788,8 +803,12 @@ fun AppNavHost(gate: Gate? = null) {
                                 .savedStateHandle["my_activities_refresh"] = true
                         }
                     }
-                    navController.popBackStack()
-                },
+                }
+            }
+
+            ActivityDetailScreen(
+                uiState = detailUiState,
+                onBack = { navController.popBackStack() },
                 onRetry = detailViewModel::loadDetail,
                 onEditClick = { id ->
                     navController.navigate("edit_activity/$id")
@@ -903,6 +922,10 @@ fun AppNavHost(gate: Gate? = null) {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
                     }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["my_activities_refresh"] = true
+                    }
                     navController.navigate("activity_detail/$createdId") {
                         popUpTo(Routes.CREATE_ACTIVITY) { inclusive = true }
                     }
@@ -966,6 +989,10 @@ fun AppNavHost(gate: Gate? = null) {
                         navController.getBackStackEntry(Routes.ACTIVITY)
                             .savedStateHandle["activity_refresh"] = true
                     }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["my_activities_refresh"] = true
+                    }
                     navController.popBackStack()
                 }
             }
@@ -1026,6 +1053,10 @@ fun AppNavHost(gate: Gate? = null) {
                         navController.getBackStackEntry(Routes.ACTIVITY)
                             .savedStateHandle["activity_refresh"] = true
                     }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["my_activities_refresh"] = true
+                    }
                     navController.popBackStack()
                 }
             }
@@ -1035,6 +1066,21 @@ fun AppNavHost(gate: Gate? = null) {
                     onLogout()
                 }
             }
+            DisposableEffect(detailViewModel) {
+                onDispose {
+                    if (detailViewModel.hasCommentMutated()) {
+                        runCatching {
+                            navController.getBackStackEntry(Routes.DISCUSSION)
+                                .savedStateHandle["forum_refresh"] = true
+                        }
+                        runCatching {
+                            navController.getBackStackEntry(Routes.HOME)
+                                .savedStateHandle["forum_refresh"] = true
+                        }
+                    }
+                }
+            }
+
             DiscussionDetailScreen(
                 uiState = detailUiState,
                 onBack = { navController.popBackStack() },
@@ -1137,6 +1183,10 @@ fun AppNavHost(gate: Gate? = null) {
                     runCatching {
                         navController.getBackStackEntry(Routes.ACTIVITY)
                             .savedStateHandle["activity_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["my_activities_refresh"] = true
                     }
                     navController.popBackStack()
                 }

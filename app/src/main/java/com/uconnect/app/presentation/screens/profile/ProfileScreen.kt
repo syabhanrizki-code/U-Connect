@@ -235,7 +235,7 @@ fun ProfileScreen(
                             )
                         } else if (!uiState.me?.email.isNullOrBlank()) {
                             Text(
-                                text = uiState.me?.email.orEmpty(),
+                                text = uiState.me.email,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

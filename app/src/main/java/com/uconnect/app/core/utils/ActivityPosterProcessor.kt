@@ -93,19 +93,20 @@ object ActivityPosterProcessor {
                 decoded
             }
 
-            workingBitmap = Bitmap.createBitmap(
+            val initialCanvasBitmap = Bitmap.createBitmap(
                 scaled.width,
                 scaled.height,
                 Bitmap.Config.ARGB_8888
             )
-            Canvas(workingBitmap!!).apply {
+            workingBitmap = initialCanvasBitmap
+            Canvas(initialCanvasBitmap).apply {
                 drawColor(Color.WHITE)
                 drawBitmap(scaled, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
             }
 
             if (scaled !== decoded) scaled.recycle()
 
-            var current = workingBitmap!!
+            var current = initialCanvasBitmap
             var result: ByteArray? = null
 
             while (true) {
@@ -140,7 +141,7 @@ object ActivityPosterProcessor {
             }
 
             return ProcessedActivityPoster(
-                bytes = result!!,
+                bytes = requireNotNull(result),
                 mimeType = "image/jpeg",
                 extension = "jpg",
                 width = current.width,

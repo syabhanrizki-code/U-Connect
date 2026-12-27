@@ -37,6 +37,9 @@ class DiscussionDetailViewModel(
 
     private val pageSize = 20
     private var commentOffset = 0
+    private var commentMutated = false
+
+    fun hasCommentMutated(): Boolean = commentMutated
 
     private val wibZone = ZoneId.of("Asia/Jakarta")
     private val shortDateFormatter =
@@ -178,6 +181,7 @@ class DiscussionDetailViewModel(
             )
             try {
                 val created = repository.createComment(postId = postId, body = trimmed)
+                commentMutated = true
                 val currentUserId = repository.getCurrentUserId()
                 val refreshed = runCatching {
                     repository.fetchComments(postId = postId, limit = pageSize, offset = 0)
@@ -241,6 +245,7 @@ class DiscussionDetailViewModel(
             _uiState.value = current.copy(deletingCommentId = commentId, commentActionMessage = null)
             try {
                 repository.deleteComment(commentId)
+                commentMutated = true
                 val latest = _uiState.value as? DiscussionDetailUiState.Loaded ?: return@launch
                 _uiState.value = latest.copy(
                     deletingCommentId = null,

@@ -54,6 +54,10 @@ object ActivityPosterCache {
         }
         cache[path] = bitmap
     }
+
+    fun clear() {
+        cache.clear()
+    }
 }
 
 @Composable
