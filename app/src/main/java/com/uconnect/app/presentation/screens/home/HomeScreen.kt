@@ -68,6 +68,7 @@ fun HomeScreen(
     onRefresh: () -> Unit = {},
     onCreateDiscussionClick: () -> Unit = {},
     onCreateActivityClick: () -> Unit = {},
+    onLikeDiscussionClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRefreshing = uiState.activitiesState is SectionState.Loading &&
@@ -251,6 +252,9 @@ fun HomeScreen(
                             commentCount = post.commentCount,
                             authorPhotoPath = post.authorPhotoPath,
                             latestReply = post.latestReply,
+                            likeCount = post.likeCount,
+                            isLiked = post.isLikedByMe,
+                            onLikeClick = { onLikeDiscussionClick(post.id) },
                             onClick = { onDiscussionClick(post.id) }
                         )
                     }

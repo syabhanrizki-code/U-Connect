@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.uconnect.app.R
 import com.uconnect.app.core.components.AvatarSize
 import com.uconnect.app.core.components.CommentItem
+import com.uconnect.app.core.components.DiscussionActionBar
 import com.uconnect.app.core.components.DiscussionAuthorHeader
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
@@ -84,6 +85,7 @@ fun DiscussionDetailScreen(
     onReportReasonChange: ((String) -> Unit)? = null,
     onSubmitReport: (() -> Unit)? = null,
     onDismissReportSheet: (() -> Unit)? = null,
+    onToggleLike: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -493,7 +495,11 @@ fun DiscussionDetailScreen(
                 }
                 is DiscussionDetailUiState.Loaded -> {
                     item {
-                        FullPostCard(post = uiState.post)
+                        FullPostCard(
+                            post = uiState.post,
+                            commentCount = uiState.comments.size,
+                            onLikeClick = onToggleLike
+                        )
                     }
 
                     item {
@@ -591,6 +597,8 @@ fun DiscussionDetailScreen(
 @Composable
 private fun FullPostCard(
     post: DiscussionFeedItemUi,
+    commentCount: Int,
+    onLikeClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     OutlinedCard(
@@ -625,6 +633,13 @@ private fun FullPostCard(
                 text = post.body,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+
+            DiscussionActionBar(
+                likeCount = post.likeCount,
+                isLiked = post.isLikedByMe,
+                commentCount = commentCount,
+                onLikeClick = onLikeClick
             )
         }
     }

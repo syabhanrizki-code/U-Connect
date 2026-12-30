@@ -5,8 +5,11 @@ import com.uconnect.app.data.model.ActivityDto
 import com.uconnect.app.data.model.CommentDto
 import com.uconnect.app.data.model.MeDto
 import com.uconnect.app.data.model.PostDto
+import com.uconnect.app.data.model.PostLikeRowDto
 import com.uconnect.app.data.model.ProfileDto
+import com.uconnect.app.data.model.TogglePostLikeAckDto
 import com.uconnect.app.data.model.UnreadCountDto
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
@@ -21,7 +24,9 @@ data class DiscussionPostWithAuthor(
     val author: ProfileDto?,
     val commentCount: Int = 0,
     val latestComment: CommentDto? = null,
-    val latestCommentAuthor: ProfileDto? = null
+    val latestCommentAuthor: ProfileDto? = null,
+    val likeCount: Int = 0,
+    val isLikedByMe: Boolean = false
 )
 
 class HomeRepository {
@@ -57,7 +62,10 @@ class HomeRepository {
         val posts = json.decodeFromString<List<PostDto>>(response.data)
         if (posts.isEmpty()) return emptyList()
 
-        val commentsByPost = fetchCommentsForPosts(posts.map { it.id })
+        val postIds = posts.map { it.id }
+        val commentsByPost = fetchCommentsForPosts(postIds)
+        val likesByPost = fetchLikesForPosts(postIds)
+        val currentUserId = client.auth.currentUserOrNull()?.id
         val userIds = buildSet {
             posts.forEach { add(it.authorId) }
             commentsByPost.values.forEach { list ->
@@ -68,14 +76,42 @@ class HomeRepository {
 
         return posts.map { post ->
             val postComments = commentsByPost[post.id].orEmpty()
+            val postLikes = likesByPost[post.id].orEmpty()
             val latest = postComments.firstOrNull()
             DiscussionPostWithAuthor(
                 post = post,
                 author = profilesById[post.authorId],
                 commentCount = postComments.size,
                 latestComment = latest,
-                latestCommentAuthor = latest?.let { profilesById[it.authorId] }
+                latestCommentAuthor = latest?.let { profilesById[it.authorId] },
+                likeCount = postLikes.size,
+                isLikedByMe = currentUserId != null && postLikes.any { it.userId == currentUserId }
             )
+        }
+    }
+
+    suspend fun togglePostLike(postId: String): TogglePostLikeAckDto {
+        val params = buildJsonObject {
+            put("p_post_id", postId)
+        }
+        val response = client.postgrest.rpc("toggle_post_like", params)
+        return json.decodeFromString<TogglePostLikeAckDto>(response.data)
+    }
+
+    private suspend fun fetchLikesForPosts(postIds: List<String>): Map<String, List<PostLikeRowDto>> {
+        if (postIds.isEmpty()) return emptyMap()
+        return try {
+            val response = client.postgrest.from("discussion_post_likes")
+                .select(Columns.list("post_id", "user_id")) {
+                    filter {
+                        isIn("post_id", postIds)
+                    }
+                }
+            json.decodeFromString<List<PostLikeRowDto>>(response.data).groupBy { it.postId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

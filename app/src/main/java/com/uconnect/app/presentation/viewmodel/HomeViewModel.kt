@@ -87,6 +87,44 @@ class HomeViewModel(
         }
     }
 
+    fun toggleDiscussionLike(postId: String) {
+        val currentState = _uiState.value.discussionsState as? SectionState.Success ?: return
+        val target = currentState.items.firstOrNull { it.id == postId } ?: return
+        val optimisticLiked = !target.isLikedByMe
+        val optimisticCount = (target.likeCount + if (optimisticLiked) 1 else -1).coerceAtLeast(0)
+
+        updateDiscussionLikeState(postId, optimisticLiked, optimisticCount)
+
+        viewModelScope.launch {
+            try {
+                val ack = repository.togglePostLike(postId)
+                updateDiscussionLikeState(postId, ack.liked, ack.likeCount)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is RestException) handleGateError(e)
+                updateDiscussionLikeState(postId, target.isLikedByMe, target.likeCount)
+            }
+        }
+    }
+
+    private fun updateDiscussionLikeState(postId: String, liked: Boolean, count: Int) {
+        _uiState.update { state ->
+            val current = state.discussionsState as? SectionState.Success ?: return@update state
+            state.copy(
+                discussionsState = SectionState.Success(
+                    current.items.map { item ->
+                        if (item.id == postId) {
+                            item.copy(isLikedByMe = liked, likeCount = count)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            )
+        }
+    }
+
     private suspend fun loadProfileAndGate() {
         try {
             val me = repository.getMe()
@@ -234,7 +272,9 @@ class HomeViewModel(
             bodySnippet = post.body,
             commentCount = commentCount.takeIf { it > 0 },
             authorPhotoPath = author?.photoPath,
-            latestReply = replyPreview
+            latestReply = replyPreview,
+            likeCount = likeCount,
+            isLikedByMe = isLikedByMe
         )
     }
 
