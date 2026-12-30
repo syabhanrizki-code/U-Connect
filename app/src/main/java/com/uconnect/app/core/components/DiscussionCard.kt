@@ -1,6 +1,10 @@
 package com.uconnect.app.core.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,15 +23,19 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.uconnect.app.R
 import com.uconnect.app.core.theme.UConnectSpacing
+
+private val LikeRedColor = Color(0xFFEF4444)
 
 data class DiscussionReplyPreviewUi(
     val authorName: String,
@@ -143,6 +155,94 @@ private fun DiscussionAuthorMeta(
     }
 }
 
+/**
+ * Bar interaksi ala Threads: tombol Suka (♡/♥) dengan animasi pop + tombol Komentar (💬).
+ */
+@Composable
+fun DiscussionActionBar(
+    likeCount: Int,
+    isLiked: Boolean,
+    commentCount: Int,
+    onLikeClick: (() -> Unit)? = null,
+    onCommentClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val heartScale by animateFloatAsState(
+        targetValue = if (isLiked) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "like_heart_scale"
+    )
+    val likeColor = if (isLiked) LikeRedColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (onLikeClick != null) Modifier.clickable(onClick = onLikeClick)
+                    else Modifier
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = if (isLiked) "Batal suka" else "Suka",
+                tint = likeColor,
+                modifier = Modifier
+                    .size(19.dp)
+                    .graphicsLayer {
+                        scaleX = heartScale
+                        scaleY = heartScale
+                    }
+            )
+            if (likeCount > 0) {
+                Text(
+                    text = likeCount.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isLiked) FontWeight.SemiBold else FontWeight.Medium,
+                    color = likeColor
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (onCommentClick != null) Modifier.clickable(onClick = onCommentClick)
+                    else Modifier
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChatBubbleOutline,
+                contentDescription = "Komentar",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            if (commentCount > 0) {
+                Text(
+                    text = commentCount.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun DiscussionCard(
     authorName: String,
@@ -155,7 +255,10 @@ fun DiscussionCard(
     modifier: Modifier = Modifier,
     commentCount: Int? = null,
     authorPhotoPath: String? = null,
-    latestReply: DiscussionReplyPreviewUi? = null
+    latestReply: DiscussionReplyPreviewUi? = null,
+    likeCount: Int = 0,
+    isLiked: Boolean = false,
+    onLikeClick: (() -> Unit)? = null
 ) {
     OutlinedCard(
         onClick = onClick,
@@ -196,11 +299,18 @@ fun DiscussionCard(
                 overflow = TextOverflow.Ellipsis
             )
 
+            // Bar interaksi ala Threads (♡ Like + 💬 Komentar) sebagai pemisah alami sebelum balasan
+            DiscussionActionBar(
+                likeCount = likeCount,
+                isLiked = isLiked,
+                commentCount = commentCount ?: 0,
+                onLikeClick = onLikeClick,
+                onCommentClick = onClick
+            )
+
             if (latestReply != null) {
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(
@@ -265,23 +375,6 @@ fun DiscussionCard(
                             }
                         }
                     }
-                }
-            } else if (commentCount != null && commentCount > 0) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(UConnectSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_forum),
-                        contentDescription = "Jumlah komentar",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "$commentCount komentar",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }

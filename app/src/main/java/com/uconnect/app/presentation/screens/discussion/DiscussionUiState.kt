@@ -32,7 +32,9 @@ data class DiscussionFeedItemUi(
     val body: String,
     val authorPhotoPath: String? = null,
     val commentCount: Int? = null,
-    val latestReply: DiscussionReplyPreviewUi? = null
+    val latestReply: DiscussionReplyPreviewUi? = null,
+    val likeCount: Int = 0,
+    val isLikedByMe: Boolean = false
 )
 
 data class DiscussionCommentItemUi(

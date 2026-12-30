@@ -32,7 +32,9 @@ data class HomeDiscussionItem(
     val bodySnippet: String,
     val commentCount: Int? = null,
     val authorPhotoPath: String? = null,
-    val latestReply: DiscussionReplyPreviewUi? = null
+    val latestReply: DiscussionReplyPreviewUi? = null,
+    val likeCount: Int = 0,
+    val isLikedByMe: Boolean = false
 )
 
 data class HomeUiState(

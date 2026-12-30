@@ -56,6 +56,7 @@ fun DiscussionFeedScreen(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onTabSelected: (Int) -> Unit,
+    onLikeClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -221,6 +222,9 @@ fun DiscussionFeedScreen(
                             commentCount = post.commentCount,
                             authorPhotoPath = post.authorPhotoPath,
                             latestReply = post.latestReply,
+                            likeCount = post.likeCount,
+                            isLiked = post.isLikedByMe,
+                            onLikeClick = { onLikeClick(post.id) },
                             onClick = { onPostClick(post.id) }
                         )
                     }

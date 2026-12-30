@@ -53,6 +53,40 @@ class DiscussionFeedViewModel(
         loadInitial()
     }
 
+    fun toggleLike(postId: String) {
+        val target = _uiState.value.posts.firstOrNull { it.id == postId } ?: return
+        val optimisticLiked = !target.isLikedByMe
+        val optimisticCount = (target.likeCount + if (optimisticLiked) 1 else -1).coerceAtLeast(0)
+
+        updatePostLike(postId, optimisticLiked, optimisticCount)
+
+        viewModelScope.launch {
+            try {
+                val ack = repository.togglePostLike(postId)
+                updatePostLike(postId, ack.liked, ack.likeCount)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleError(e)
+                updatePostLike(postId, target.isLikedByMe, target.likeCount)
+            }
+        }
+    }
+
+    private fun updatePostLike(postId: String, liked: Boolean, count: Int) {
+        _uiState.update { state ->
+            state.copy(
+                posts = state.posts.map { post ->
+                    if (post.id == postId) {
+                        post.copy(isLikedByMe = liked, likeCount = count)
+                    } else {
+                        post
+                    }
+                }
+            )
+        }
+    }
+
     fun loadMore() {
         val current = _uiState.value
         if (current.isLoading || current.isLoadingMore || !current.hasMore) return
@@ -173,7 +207,9 @@ class DiscussionFeedViewModel(
             body = post.body,
             authorPhotoPath = author?.photoPath,
             commentCount = commentCount.takeIf { it > 0 },
-            latestReply = replyPreview
+            latestReply = replyPreview,
+            likeCount = likeCount,
+            isLikedByMe = isLikedByMe
         )
     }
 
