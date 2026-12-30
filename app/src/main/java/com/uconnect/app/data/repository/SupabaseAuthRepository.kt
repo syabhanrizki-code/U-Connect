@@ -19,7 +19,7 @@ class SupabaseAuthRepository : AuthRepository {
     }
 
     override suspend fun signup(email: String, password: String) {
-        client.auth.signUpWith(Email) {
+        client.auth.signUpWith(Email, redirectUrl = "uconnect://auth/verify") {
             this.email = email
             this.password = password
         }
