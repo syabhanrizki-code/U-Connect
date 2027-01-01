@@ -60,10 +60,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.uconnect.app.core.components.ActivityPosterCache
 import com.uconnect.app.core.components.AvatarPhotoCache
+import com.uconnect.app.core.notifications.UConnectLocalNotifier
+import com.uconnect.app.core.notifications.UConnectNotificationMonitor
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseActivityRepository
@@ -106,6 +109,8 @@ import com.uconnect.app.presentation.viewmodel.HomeViewModel
 import com.uconnect.app.presentation.viewmodel.HomeViewModelFactory
 import com.uconnect.app.presentation.viewmodel.PostEditorViewModel
 import com.uconnect.app.presentation.viewmodel.PostEditorViewModelFactory
+import com.uconnect.app.presentation.viewmodel.ProfileDiscussionsViewModel
+import com.uconnect.app.presentation.viewmodel.ProfileDiscussionsViewModelFactory
 import com.uconnect.app.presentation.viewmodel.ProfileViewModel
 import com.uconnect.app.presentation.viewmodel.ProfileViewModelFactory
 import com.uconnect.app.data.repository.NotificationRepository
@@ -158,6 +163,7 @@ fun AppNavHost(gate: Gate? = null) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
 
     val authRepository = remember {
         SupabaseAuthRepository()
@@ -182,6 +188,7 @@ fun AppNavHost(gate: Gate? = null) {
             } finally {
                 AvatarPhotoCache.clear()
                 ActivityPosterCache.clear()
+                UConnectLocalNotifier.clearSeenNotifications(context)
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -195,7 +202,6 @@ fun AppNavHost(gate: Gate? = null) {
         }
     }
 
-    val context = LocalContext.current
     val welcomePrefs = remember(context) {
         context.getSharedPreferences("uconnect_onboarding", Context.MODE_PRIVATE)
     }
@@ -280,6 +286,21 @@ fun AppNavHost(gate: Gate? = null) {
             authViewModel.clearDestination()
         }
     }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val isActiveSession = currentRoute != null && currentRoute !in setOf(
+        Routes.WELCOME,
+        Routes.LOGIN,
+        Routes.REGISTER,
+        Routes.VERIFY_EMAIL,
+        Routes.PENDING,
+        Routes.REJECTED,
+        Routes.RESTRICTED,
+        Routes.ONBOARDING
+    )
+
+    UConnectNotificationMonitor(isActiveSession = isActiveSession)
 
     NavHost(
         navController = navController,
@@ -485,6 +506,9 @@ fun AppNavHost(gate: Gate? = null) {
                 onCreateActivityClick = {
                     navController.navigate(Routes.CREATE_ACTIVITY)
                 },
+                onLikeDiscussionClick = { postId ->
+                    homeViewModel.toggleDiscussionLike(postId)
+                },
                 onTabSelected = { index ->
                     val destination = when (index) {
                         0 -> Routes.HOME
@@ -596,6 +620,9 @@ fun AppNavHost(gate: Gate? = null) {
                 onLoadMore = {
                     feedViewModel.loadMore()
                 },
+                onLikeClick = { postId ->
+                    feedViewModel.toggleLike(postId)
+                },
                 onTabSelected = { index ->
                     val destination = when (index) {
                         0 -> Routes.HOME
@@ -609,10 +636,11 @@ fun AppNavHost(gate: Gate? = null) {
             )
         }
 
-        // PROFILE - WP02 + WP03 + Embedded Aktivitas Saya (WP-09)
+        // PROFILE - WP02 + WP03 + Embedded Aktivitas & Diskusi Saya
         composable(Routes.PROFILE) { backStackEntry ->
             val profileRepository = remember { SupabaseProfileRepository() }
             val activityRepository = remember { SupabaseActivityRepository() }
+            val discussionRepository = remember { DiscussionRepository() }
 
             val profileViewModel: ProfileViewModel = viewModel(
                 factory = ProfileViewModelFactory(
@@ -626,9 +654,13 @@ fun AppNavHost(gate: Gate? = null) {
                     activityRepository = activityRepository
                 )
             )
+            val profileDiscussionsViewModel: ProfileDiscussionsViewModel = viewModel(
+                factory = ProfileDiscussionsViewModelFactory(discussionRepository)
+            )
 
             val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
             val myActivitiesUiState by myActivitiesViewModel.uiState.collectAsStateWithLifecycle()
+            val myDiscussionsUiState by profileDiscussionsViewModel.uiState.collectAsStateWithLifecycle()
             val requireGate by myActivitiesViewModel.requireStatusGate.collectAsStateWithLifecycle()
 
             val shouldRefreshProfile by backStackEntry.savedStateHandle
@@ -636,6 +668,9 @@ fun AppNavHost(gate: Gate? = null) {
                 .collectAsStateWithLifecycle()
             val shouldRefreshMyActivities by backStackEntry.savedStateHandle
                 .getStateFlow("my_activities_refresh", false)
+                .collectAsStateWithLifecycle()
+            val shouldRefreshMyDiscussions by backStackEntry.savedStateHandle
+                .getStateFlow("my_discussions_refresh", false)
                 .collectAsStateWithLifecycle()
 
             LaunchedEffect(shouldRefreshProfile) {
@@ -652,6 +687,13 @@ fun AppNavHost(gate: Gate? = null) {
                 }
             }
 
+            LaunchedEffect(shouldRefreshMyDiscussions) {
+                if (shouldRefreshMyDiscussions) {
+                    profileDiscussionsViewModel.refresh()
+                    backStackEntry.savedStateHandle["my_discussions_refresh"] = false
+                }
+            }
+
             LaunchedEffect(requireGate) {
                 if (requireGate) onLogout()
             }
@@ -659,12 +701,16 @@ fun AppNavHost(gate: Gate? = null) {
             ProfileScreen(
                 uiState = profileUiState,
                 myActivitiesUiState = myActivitiesUiState,
+                myDiscussionsUiState = myDiscussionsUiState,
                 onLoad = { profileViewModel.loadMyProfile() },
                 onEditProfileClick = { navController.navigate(Routes.PROFILE_INFO) },
                 onActivityTabSelected = myActivitiesViewModel::selectTab,
                 onRetryActivities = myActivitiesViewModel::refresh,
                 onLoadMoreActivities = myActivitiesViewModel::loadMore,
                 onActivityClick = { id -> navController.navigate("activity_detail/$id") },
+                onRetryDiscussions = profileDiscussionsViewModel::refresh,
+                onDiscussionClick = { postId -> navController.navigate("discussion_detail/$postId") },
+                onLikeDiscussionClick = profileDiscussionsViewModel::toggleLike,
                 onLogout = onLogout,
                 onTabSelected = { route -> navigateToTab(navController, route) }
             )
@@ -1077,6 +1123,10 @@ fun AppNavHost(gate: Gate? = null) {
                             navController.getBackStackEntry(Routes.HOME)
                                 .savedStateHandle["forum_refresh"] = true
                         }
+                        runCatching {
+                            navController.getBackStackEntry(Routes.PROFILE)
+                                .savedStateHandle["my_discussions_refresh"] = true
+                        }
                     }
                 }
             }
@@ -1107,7 +1157,8 @@ fun AppNavHost(gate: Gate? = null) {
                 },
                 onReportReasonChange = { detailViewModel.updateReportReason(it) },
                 onSubmitReport = { detailViewModel.submitReport() },
-                onDismissReportSheet = { detailViewModel.dismissReportSheet() }
+                onDismissReportSheet = { detailViewModel.dismissReportSheet() },
+                onToggleLike = { detailViewModel.toggleLike() }
             )
         }
 
@@ -1130,6 +1181,10 @@ fun AppNavHost(gate: Gate? = null) {
                     runCatching {
                         navController.getBackStackEntry(Routes.HOME)
                             .savedStateHandle["forum_refresh"] = true
+                    }
+                    runCatching {
+                        navController.getBackStackEntry(Routes.PROFILE)
+                            .savedStateHandle["my_discussions_refresh"] = true
                     }
                     navController.navigate("discussion_detail/$createdId") {
                         popUpTo(Routes.CREATE_POST) { inclusive = true }

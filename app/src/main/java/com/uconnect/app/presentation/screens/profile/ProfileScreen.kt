@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uconnect.app.core.components.ActivityCard
+import com.uconnect.app.core.components.DiscussionCard
 import com.uconnect.app.core.components.EmptyState
 import com.uconnect.app.core.components.ErrorState
 import com.uconnect.app.core.components.LoadingState
@@ -58,26 +59,39 @@ import com.uconnect.app.core.navigation.UConnectBottomNavigationBar
 import com.uconnect.app.core.theme.UConnectSpacing
 import com.uconnect.app.presentation.viewmodel.MyActivitiesTab
 import com.uconnect.app.presentation.viewmodel.MyActivitiesUiState
+import com.uconnect.app.presentation.viewmodel.ProfileDiscussionsUiState
 import com.uconnect.app.presentation.viewmodel.ProfileUiState
+
+private enum class ProfileHistoryTab(val label: String) {
+    CREATED("Dibuat"),
+    JOINED("Diikuti"),
+    DISCUSSIONS("Diskusi")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     uiState: ProfileUiState,
     myActivitiesUiState: MyActivitiesUiState,
+    myDiscussionsUiState: ProfileDiscussionsUiState = ProfileDiscussionsUiState(isLoading = false),
     onLoad: () -> Unit,
     onEditProfileClick: () -> Unit,
     onActivityTabSelected: (MyActivitiesTab) -> Unit,
     onRetryActivities: () -> Unit,
     onLoadMoreActivities: () -> Unit,
     onActivityClick: (String) -> Unit,
+    onRetryDiscussions: () -> Unit = {},
+    onDiscussionClick: (String) -> Unit = {},
+    onLikeDiscussionClick: (String) -> Unit = {},
     onLogout: () -> Unit,
     onTabSelected: (String) -> Unit
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var selectedHistoryTab by remember { mutableStateOf(ProfileHistoryTab.CREATED) }
     val listState = rememberLazyListState()
 
     val shouldLoadMore by remember(
+        selectedHistoryTab,
         myActivitiesUiState.hasMore,
         myActivitiesUiState.isLoadingMore,
         myActivitiesUiState.items.size
@@ -85,7 +99,8 @@ fun ProfileScreen(
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            myActivitiesUiState.hasMore &&
+            selectedHistoryTab != ProfileHistoryTab.DISCUSSIONS &&
+                myActivitiesUiState.hasMore &&
                 !myActivitiesUiState.isLoadingMore &&
                 total > 0 &&
                 lastVisible >= total - 3
@@ -272,38 +287,95 @@ fun ProfileScreen(
                 }
             }
 
-            // 2. Pemisah antara Profil dan Aktivitas Saya
+            // 2. Pemisah antara Profil dan Riwayat (Aktivitas & Diskusi)
             item(key = "profile_activities_divider") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
                     )
                     Text(
-                        text = "Aktivitas Saya",
+                        text = "Riwayat Saya",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     PrimaryTabRow(
-                        selectedTabIndex = myActivitiesUiState.selectedTab.ordinal,
+                        selectedTabIndex = selectedHistoryTab.ordinal,
                         containerColor = MaterialTheme.colorScheme.background
                     ) {
-                        MyActivitiesTab.entries.forEach { tab ->
+                        ProfileHistoryTab.entries.forEach { tab ->
                             Tab(
-                                selected = myActivitiesUiState.selectedTab == tab,
-                                onClick = { onActivityTabSelected(tab) },
+                                selected = selectedHistoryTab == tab,
+                                onClick = {
+                                    selectedHistoryTab = tab
+                                    when (tab) {
+                                        ProfileHistoryTab.CREATED -> onActivityTabSelected(MyActivitiesTab.CREATED)
+                                        ProfileHistoryTab.JOINED -> onActivityTabSelected(MyActivitiesTab.JOINED)
+                                        ProfileHistoryTab.DISCUSSIONS -> onRetryDiscussions()
+                                    }
+                                },
                                 text = { Text(tab.label) }
                             )
                         }
                     }
-                    if (myActivitiesUiState.isRefreshing) {
+                    if (selectedHistoryTab != ProfileHistoryTab.DISCUSSIONS && myActivitiesUiState.isRefreshing) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
 
-            // 3. Daftar Aktivitas Saya (Dibuat / Diikuti) langsung di bawahnya
-            when {
+            // 3. Konten Riwayat Saya (Dibuat / Diikuti / Diskusi)
+            if (selectedHistoryTab == ProfileHistoryTab.DISCUSSIONS) {
+                when {
+                    myDiscussionsUiState.isLoading -> {
+                        item(key = "my_disc_loading") {
+                            LoadingState(message = "Memuat diskusi saya...")
+                        }
+                    }
+
+                    myDiscussionsUiState.errorMessage != null && myDiscussionsUiState.posts.isEmpty() -> {
+                        item(key = "my_disc_error") {
+                            ErrorState(
+                                title = "Gagal Memuat Diskusi Saya",
+                                message = myDiscussionsUiState.errorMessage,
+                                onRetry = onRetryDiscussions
+                            )
+                        }
+                    }
+
+                    myDiscussionsUiState.posts.isEmpty() -> {
+                        item(key = "my_disc_empty") {
+                            EmptyState(
+                                title = "Belum ada diskusi yang dibuat",
+                                description = "Postingan diskusi yang kamu buat akan muncul di sini."
+                            )
+                        }
+                    }
+
+                    else -> {
+                        items(
+                            items = myDiscussionsUiState.posts,
+                            key = { "post_${it.id}" }
+                        ) { post ->
+                            DiscussionCard(
+                                authorName = post.authorName,
+                                authorSubtitle = post.authorSubtitle,
+                                timestampLabel = post.timestampLabel,
+                                categoryLabel = post.categoryLabel,
+                                title = post.title,
+                                bodySnippet = post.body,
+                                commentCount = post.commentCount,
+                                authorPhotoPath = post.authorPhotoPath,
+                                latestReply = post.latestReply,
+                                likeCount = post.likeCount,
+                                isLiked = post.isLikedByMe,
+                                onLikeClick = { onLikeDiscussionClick(post.id) },
+                                onClick = { onDiscussionClick(post.id) }
+                            )
+                        }
+                    }
+                }
+            } else when {
                 myActivitiesUiState.isInitialLoading -> {
                     item(key = "my_act_loading") {
                         LoadingState(message = "Memuat aktivitas saya...")
