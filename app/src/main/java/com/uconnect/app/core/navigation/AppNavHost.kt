@@ -60,10 +60,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.uconnect.app.core.components.ActivityPosterCache
 import com.uconnect.app.core.components.AvatarPhotoCache
+import com.uconnect.app.core.notifications.UConnectLocalNotifier
+import com.uconnect.app.core.notifications.UConnectNotificationMonitor
 import com.uconnect.app.data.repository.DiscussionRepository
 import com.uconnect.app.data.repository.HomeRepository
 import com.uconnect.app.data.repository.SupabaseActivityRepository
@@ -160,6 +163,7 @@ fun AppNavHost(gate: Gate? = null) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
 
     val authRepository = remember {
         SupabaseAuthRepository()
@@ -184,6 +188,7 @@ fun AppNavHost(gate: Gate? = null) {
             } finally {
                 AvatarPhotoCache.clear()
                 ActivityPosterCache.clear()
+                UConnectLocalNotifier.clearSeenNotifications(context)
                 authViewModel.clearDestination()
                 authViewModel.clearError()
 
@@ -197,7 +202,6 @@ fun AppNavHost(gate: Gate? = null) {
         }
     }
 
-    val context = LocalContext.current
     val welcomePrefs = remember(context) {
         context.getSharedPreferences("uconnect_onboarding", Context.MODE_PRIVATE)
     }
@@ -282,6 +286,21 @@ fun AppNavHost(gate: Gate? = null) {
             authViewModel.clearDestination()
         }
     }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val isActiveSession = currentRoute != null && currentRoute !in setOf(
+        Routes.WELCOME,
+        Routes.LOGIN,
+        Routes.REGISTER,
+        Routes.VERIFY_EMAIL,
+        Routes.PENDING,
+        Routes.REJECTED,
+        Routes.RESTRICTED,
+        Routes.ONBOARDING
+    )
+
+    UConnectNotificationMonitor(isActiveSession = isActiveSession)
 
     NavHost(
         navController = navController,
